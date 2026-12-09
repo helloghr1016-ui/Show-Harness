@@ -1,0 +1,180 @@
+{
+  "scope": "offline archived board replay with synthetic transport clocks; no live sensors, hardware or GPT",
+  "calibration_digest": "e43d3d6779471a2308a2dc88c2d0dd5a5f06bfe75ffd678871820daba36e5952",
+  "matcher": "foundation_stereo",
+  "compute_width": 640,
+  "preview_target_sweeps_per_s": 1.0,
+  "selected_archive_pairs": {
+    "agentview": {
+      "path": "/home/evolabs/luban_framework/src/perception/tools/calibration/joint_calibration_sessions/cam2joint_20261203_134025_evolabs-lerobot/frames/head/000003/frame.npz",
+      "pair_skew_s": 0.0,
+      "physical_eye": 0,
+      "rotation_degrees": 0,
+      "archived_headers": {
+        "left": {
+          "sec": 1796276449,
+          "nanosec": 264303000,
+          "frame_id": "clawbot_cam_head_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276449,
+          "nanosec": 264303000,
+          "frame_id": "clawbot_cam_head_color_frame_right"
+        }
+      }
+    },
+    "wrist_left": {
+      "path": "/home/evolabs/luban_framework/src/perception/tools/calibration/joint_calibration_sessions/cam2joint_20261203_134025_evolabs-lerobot/frames/wrist_left/000002/frame.npz",
+      "pair_skew_s": 0.0,
+      "physical_eye": 1,
+      "rotation_degrees": 180,
+      "archived_headers": {
+        "left": {
+          "sec": 1796276722,
+          "nanosec": 546850000,
+          "frame_id": "clawbot_cam_left_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276722,
+          "nanosec": 546850000,
+          "frame_id": "clawbot_cam_left_color_frame_right"
+        }
+      }
+    },
+    "wrist_right": {
+      "path": "/home/evolabs/luban_framework/src/perception/tools/calibration/joint_calibration_sessions/cam2joint_20261203_134025_evolabs-lerobot/frames/wrist_right/000004/frame.npz",
+      "pair_skew_s": 0.0,
+      "physical_eye": 1,
+      "rotation_degrees": 180,
+      "archived_headers": {
+        "left": {
+          "sec": 1796276473,
+          "nanosec": 500463000,
+          "frame_id": "clawbot_cam_right_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276473,
+          "nanosec": 500463000,
+          "frame_id": "clawbot_cam_right_color_frame_right"
+        }
+      }
+    }
+  },
+  "model_startup_s": 8.464819528046064,
+  "backend_info": {
+    "backend": "foundation_stereo",
+    "valid_iters": 16,
+    "module_sha256": "bba04da4613aa7ad1ac70d4998091ec9a5bad7a47ea0a94e6ebb4bd61d806c9b",
+    "source": "/home/evolabs/luban_framework/src/perception/third_party/robot_perception/FoundationStereo",
+    "checkpoint": "/botclaw/models/perception/foundation_stereo/23-51-11",
+    "disparity_coordinates": "rectified_input_pixels",
+    "right_eye": "mirrored_swapped_pair"
+  },
+  "foreground_call_including_wait_s": 0.45002826605923474,
+  "preview": {
+    "agentview": {
+      "completed_updates": 3,
+      "valid_fraction": 0.2536273734177215,
+      "physical_eye": "L",
+      "shape_hw": [
+        395,
+        640
+      ]
+    },
+    "wrist_left": {
+      "completed_updates": 3,
+      "valid_fraction": 0.24262109375,
+      "physical_eye": "R",
+      "shape_hw": [
+        400,
+        640
+      ]
+    },
+    "wrist_right": {
+      "completed_updates": 3,
+      "valid_fraction": 0.2250234375,
+      "physical_eye": "R",
+      "shape_hw": [
+        400,
+        640
+      ]
+    }
+  },
+  "same_model_process_for_preview_and_control": true,
+  "rendered_frames": 81,
+  "render_rate_hz": 12.12960919609765,
+  "passed": true,
+  "cleanup": {
+    "preview_thread_stopped": true,
+    "model_process_reaped": true,
+    "source_closed": true
+  },
+  "timings": [
+    {
+      "view": "agentview",
+      "thread": "depth-preview",
+      "start": 886388.084499072,
+      "elapsed_s": 1.8904013449791819
+    },
+    {
+      "view": "wrist_left",
+      "thread": "depth-preview",
+      "start": 886389.977684577,
+      "elapsed_s": 0.45047455304302275
+    },
+    {
+      "view": "wrist_right",
+      "thread": "depth-preview",
+      "start": 886390.431744543,
+      "elapsed_s": 0.45202769502066076
+    },
+    {
+      "view": "agentview",
+      "thread": "MainThread",
+      "start": 886390.899364081,
+      "elapsed_s": 0.4499247770290822
+    },
+    {
+      "view": "agentview",
+      "thread": "depth-preview",
+      "start": 886391.937063212,
+      "elapsed_s": 0.4505508659640327
+    },
+    {
+      "view": "wrist_left",
+      "thread": "depth-preview",
+      "start": 886392.390326674,
+      "elapsed_s": 0.44854860997293144
+    },
+    {
+      "view": "wrist_right",
+      "thread": "depth-preview",
+      "start": 886392.841790083,
+      "elapsed_s": 0.44522166706155986
+    },
+    {
+      "view": "agentview",
+      "thread": "depth-preview",
+      "start": 886393.339982463,
+      "elapsed_s": 0.449687008978799
+    },
+    {
+      "view": "wrist_left",
+      "thread": "depth-preview",
+      "start": 886393.792397049,
+      "elapsed_s": 0.450505863991566
+    },
+    {
+      "view": "wrist_right",
+      "thread": "depth-preview",
+      "start": 886394.246053233,
+      "elapsed_s": 0.4512425969587639
+    },
+    {
+      "view": "agentview",
+      "thread": "depth-preview",
+      "start": 886394.750260536,
+      "elapsed_s": 0.4464424609905109
+    }
+  ]
+}

@@ -13,5 +13,5 @@ Recent moves, newest first: {moves}
 
 [rules]
 - If recent moves show GRASP(empty), do not GRASP in place again; prioritize MV_UP, MV_BACK, MV_DOWN, or MV_FWD
-- NEVER OSCILLATE: Do NOT choose the opposite of the newest recent move (Pairs: MV_LEFT/MV_RIGHT, MV_FWD/MV_BACK)
-- When opposite directions appear in recent moves, prioritize MV_DOWN or MV_UP
+- Avoid repeated oscillation, but an opposite move is allowed to retreat from a blocked direction or correct visible overshoot (Pairs: MV_LEFT/MV_RIGHT, MV_FWD/MV_BACK).
+- When opposite directions appear in recent moves, re-evaluate alignment and clearance. Do not descend merely to break an oscillation; a held object must be over the destination interior before lowering.

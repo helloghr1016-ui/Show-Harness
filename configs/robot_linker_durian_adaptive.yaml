@@ -1,0 +1,46 @@
+# Explicit opt-in to the right-hand LinkerGrasp skill for the durian trial.
+# Resolve planning resources first, then retain the existing pick/place camera,
+# BEGIN pose directory, recorded fallback grasp and recovery settings.
+defaults:
+  - robot_linker_adaptive_grasp.yaml
+  - robot_linker_pick_place_depth.yaml
+
+# Only selecting this profile enables the skill; the generic site switch stays off.
+plugins:
+  adaptive_grasp: true
+
+task: >-
+  Use only the right arm to pick up the durian from the table and place it inside
+  the metal tray. Give the left arm an empty stage track and keep it out of the task.
+  Plan GRASP, LIFT, MOVE, PLACE, RELEASE and RETREAT stages as needed.
+  Within the right GRASP stage, approach an unobstructed local grasp region with
+  an open hand and use ADAPTIVE_GRASP when the durian is visible in calibrated
+  depth, the hand is near enough for a bounded approach, and the route is clear.
+  The skill plans and executes the wrist approach and finger closure; do not
+  require a prior CONTACT report or replace its generated closure with a recorded
+  fixed grip. Use STILL for the left arm during the skill call.
+  If a single-hand grasp is infeasible or the skill's bounded attempts fail,
+  hold still for operator intervention; do not silently fall back to a fixed grip.
+  After closing, make a small verification lift. If the independent check reports
+  PROBE_READY (the fingers enclose the fruit, it follows upward, only the support
+  gap is unclear, and upward clearance is visible), make another small verification
+  lift within the runner's count and height budgets, reporting UNKNOWN with MV_UP@BOTH.
+  Reobserve after each step and stay in GRASP until HELD is confirmed.
+  Generic UNKNOWN does not permit extra movement or opening a possibly held object.
+  Report HELD only when the durian visibly follows the hand off its support.
+  If the hand is visibly empty and the durian remains on the table, report EMPTY
+  with STILL@BOTH; the runner will reopen and return to GRASP. Reacquire the durian
+  at its actual position and reassess the approach. Do not automatically descend
+  after a lateral miss. A prior HELD report is not evidence for the current scene:
+  compare the fruit to the fixed tray/table and fingers after every move.
+  Only with current retention evidence, lift enough to clear the table and tray rim,
+  move over the tray interior, and lower until the durian is supported inside the tray.
+  RELEASE, then RETREAT upward. Do not move the tray. Complete only when the released
+  durian rests inside the tray and the hand is clear.
+  If motion is blocked, keep the grasp and reassess using feedback and images.
+  A joint limit will not clear by waiting or repeating the same move. A visually
+  clear retreat or small adjustment along another axis is allowed, including small
+  yaw, pitch or roll adjustments with sufficient clearance. Each adjustment must
+  pass the execution guard. Do not lower or release a HELD durian outside the tray
+  to escape blocked motion. If no safe adjustment is apparent, keep STILL for
+  operator intervention.

@@ -5,7 +5,6 @@ that only includes the FrankaInterface class for direct robot control.
 """
 
 import numpy as np
-import zerorpc
 
 
 class FrankaInterface:
@@ -19,6 +18,10 @@ class FrankaInterface:
             ip: IP address of NUC running Polymetis server
             port: Port of ZeroRPC server
         """
+        # Imported here so non-Franka rigs (e.g. the linker env) can load core.launch
+        # without the Franka transport installed.
+        import zerorpc
+
         self.server = zerorpc.Client(heartbeat=20)
         self.server.connect(f"tcp://{ip}:{port}")
 

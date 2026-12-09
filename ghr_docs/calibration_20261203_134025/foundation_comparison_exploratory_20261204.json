@@ -1,0 +1,936 @@
+{
+  "schema_version": 1,
+  "calibration_digest": "e43d3d6779471a2308a2dc88c2d0dd5a5f06bfe75ffd678871820daba36e5952",
+  "compute_width": 640,
+  "model_startup_s": 7.701556414947845,
+  "backend_info": {
+    "backend": "foundation_stereo",
+    "valid_iters": 16,
+    "module_sha256": "bba04da4613aa7ad1ac70d4998091ec9a5bad7a47ea0a94e6ebb4bd61d806c9b",
+    "source": "/home/evolabs/luban_framework/src/perception/third_party/robot_perception/FoundationStereo",
+    "checkpoint": "/botclaw/models/perception/foundation_stereo/23-51-11",
+    "disparity_coordinates": "rectified_input_pixels",
+    "right_eye": "mirrored_swapped_pair"
+  },
+  "scope": "archived calibration board samples compared with raw-left PnP, not independent ground truth or durian grasp accuracy; archived stereo may have capture skew",
+  "summary": {
+    "sgbm": {
+      "agentview": {
+        "left": {
+          "valid_points": 194,
+          "median_abs_error_mm": 3.63344090640369,
+          "p90_abs_error_mm": 5.585553734059457,
+          "median_bias_mm": 3.63344090640369
+        },
+        "right": {
+          "valid_points": 196,
+          "median_abs_error_mm": 4.003244846360415,
+          "p90_abs_error_mm": 6.116572110977408,
+          "median_bias_mm": 4.003244846360415
+        }
+      },
+      "wrist_left": {
+        "left": {
+          "valid_points": 194,
+          "median_abs_error_mm": 0.8213672852416254,
+          "p90_abs_error_mm": 2.4024566789881328,
+          "median_bias_mm": -0.6291701694641078
+        },
+        "right": {
+          "valid_points": 194,
+          "median_abs_error_mm": 0.7268409112231033,
+          "p90_abs_error_mm": 1.915615692850216,
+          "median_bias_mm": -0.3565877549071006
+        }
+      },
+      "wrist_right": {
+        "left": {
+          "valid_points": 222,
+          "median_abs_error_mm": 0.920133186637001,
+          "p90_abs_error_mm": 2.3016251285095213,
+          "median_bias_mm": 0.7680432814309024
+        },
+        "right": {
+          "valid_points": 224,
+          "median_abs_error_mm": 1.0115916987869789,
+          "p90_abs_error_mm": 2.9869044140747882,
+          "median_bias_mm": 0.9508814262799425
+        }
+      }
+    },
+    "foundation_stereo": {
+      "agentview": {
+        "left": {
+          "valid_points": 264,
+          "median_abs_error_mm": 3.177947951521931,
+          "p90_abs_error_mm": 3.755490690762442,
+          "median_bias_mm": 3.177947951521931
+        },
+        "right": {
+          "valid_points": 264,
+          "median_abs_error_mm": 3.1376385751870073,
+          "p90_abs_error_mm": 3.7429342563620964,
+          "median_bias_mm": 3.1376385751870073
+        }
+      },
+      "wrist_left": {
+        "left": {
+          "valid_points": 195,
+          "median_abs_error_mm": 0.2655129135271661,
+          "p90_abs_error_mm": 0.9683895515637196,
+          "median_bias_mm": -0.2289391105046168
+        },
+        "right": {
+          "valid_points": 196,
+          "median_abs_error_mm": 0.32606512685154354,
+          "p90_abs_error_mm": 1.0758457785471076,
+          "median_bias_mm": -0.2710698565659836
+        }
+      },
+      "wrist_right": {
+        "left": {
+          "valid_points": 223,
+          "median_abs_error_mm": 1.458972774595113,
+          "p90_abs_error_mm": 2.478357878776216,
+          "median_bias_mm": 1.458972774595113
+        },
+        "right": {
+          "valid_points": 225,
+          "median_abs_error_mm": 1.207534211916217,
+          "p90_abs_error_mm": 2.0560286000411927,
+          "median_bias_mm": 1.2035000577043653
+        }
+      }
+    }
+  },
+  "frames": [
+    {
+      "camera": "agentview",
+      "frame_id": "000001",
+      "corners": 88,
+      "pnp_rms_px": 0.2817541751441674,
+      "reference_z_range_m": [
+        0.45754389112609345,
+        0.5229768639061966
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276447,
+          "nanosec": 428261000,
+          "frame_id": "clawbot_cam_head_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276447,
+          "nanosec": 64250000,
+          "frame_id": "clawbot_cam_head_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.1019947410095483,
+          "left": {
+            "valid_points": 65,
+            "median_abs_error_mm": 3.6063115880384244,
+            "p90_abs_error_mm": 5.329262220378839,
+            "median_bias_mm": 3.6063115880384244
+          },
+          "right": {
+            "valid_points": 67,
+            "median_abs_error_mm": 4.033401860488118,
+            "p90_abs_error_mm": 6.065518595709018,
+            "median_bias_mm": 4.033401860488118
+          },
+          "valid_fraction": [
+            0.15001582278481013,
+            0.14981803797468354
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 1.6645988809177652,
+          "left": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.139754986095755,
+            "p90_abs_error_mm": 3.740545096366843,
+            "median_bias_mm": 3.139754986095755
+          },
+          "right": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.1365381158484085,
+            "p90_abs_error_mm": 3.7275798499603994,
+            "median_bias_mm": 3.1365381158484085
+          },
+          "valid_fraction": [
+            0.2528995253164557,
+            0.24505537974683544
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 65,
+            "median_abs_error_mm": 3.6063115880384244,
+            "p90_abs_error_mm": 5.329262220378839,
+            "median_bias_mm": 3.6063115880384244
+          },
+          "foundation_stereo": {
+            "valid_points": 65,
+            "median_abs_error_mm": 3.177882463874071,
+            "p90_abs_error_mm": 3.7484586159891142,
+            "median_bias_mm": 3.177882463874071
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 67,
+            "median_abs_error_mm": 4.033401860488118,
+            "p90_abs_error_mm": 6.065518595709018,
+            "median_bias_mm": 4.033401860488118
+          },
+          "foundation_stereo": {
+            "valid_points": 67,
+            "median_abs_error_mm": 3.1716457198183723,
+            "p90_abs_error_mm": 3.711095988820623,
+            "median_bias_mm": 3.1716457198183723
+          }
+        }
+      }
+    },
+    {
+      "camera": "agentview",
+      "frame_id": "000005",
+      "corners": 88,
+      "pnp_rms_px": 0.2813559165257778,
+      "reference_z_range_m": [
+        0.4575536852120767,
+        0.5229812381863103
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276450,
+          "nanosec": 828351000,
+          "frame_id": "clawbot_cam_head_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276450,
+          "nanosec": 828351000,
+          "frame_id": "clawbot_cam_head_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.09848223393782973,
+          "left": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.5975878801917105,
+            "p90_abs_error_mm": 5.751721224160233,
+            "median_bias_mm": 3.5975878801917105
+          },
+          "right": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.9571379986380606,
+            "p90_abs_error_mm": 6.187084478005672,
+            "median_bias_mm": 3.9571379986380606
+          },
+          "valid_fraction": [
+            0.14810126582278482,
+            0.148251582278481
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4370844130171463,
+          "left": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.197671315157552,
+            "p90_abs_error_mm": 3.7500247402922793,
+            "median_bias_mm": 3.197671315157552
+          },
+          "right": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.1366172142869297,
+            "p90_abs_error_mm": 3.7211085302087774,
+            "median_bias_mm": 3.1366172142869297
+          },
+          "valid_fraction": [
+            0.25020569620253164,
+            0.24293908227848102
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.5975878801917105,
+            "p90_abs_error_mm": 5.751721224160233,
+            "median_bias_mm": 3.5975878801917105
+          },
+          "foundation_stereo": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.293714503114664,
+            "p90_abs_error_mm": 3.775300437233969,
+            "median_bias_mm": 3.293714503114664
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.9571379986380606,
+            "p90_abs_error_mm": 6.187084478005672,
+            "median_bias_mm": 3.9571379986380606
+          },
+          "foundation_stereo": {
+            "valid_points": 62,
+            "median_abs_error_mm": 3.2314490272248033,
+            "p90_abs_error_mm": 3.752154411790881,
+            "median_bias_mm": 3.2314490272248033
+          }
+        }
+      }
+    },
+    {
+      "camera": "agentview",
+      "frame_id": "000010",
+      "corners": 88,
+      "pnp_rms_px": 0.28364744241654566,
+      "reference_z_range_m": [
+        0.45757114579362573,
+        0.5229808898034849
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276455,
+          "nanosec": 564471000,
+          "frame_id": "clawbot_cam_head_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276455,
+          "nanosec": 528466000,
+          "frame_id": "clawbot_cam_head_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.09841903997585177,
+          "left": {
+            "valid_points": 67,
+            "median_abs_error_mm": 3.759676013031177,
+            "p90_abs_error_mm": 5.636368560049654,
+            "median_bias_mm": 3.759676013031177
+          },
+          "right": {
+            "valid_points": 67,
+            "median_abs_error_mm": 4.074762901313145,
+            "p90_abs_error_mm": 5.840968868843798,
+            "median_bias_mm": 4.074762901313145
+          },
+          "valid_fraction": [
+            0.15090981012658228,
+            0.1500395569620253
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4346471979515627,
+          "left": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.2279036169096664,
+            "p90_abs_error_mm": 3.7817608231641984,
+            "median_bias_mm": 3.2279036169096664
+          },
+          "right": {
+            "valid_points": 88,
+            "median_abs_error_mm": 3.1461533788889327,
+            "p90_abs_error_mm": 3.7423249572484214,
+            "median_bias_mm": 3.1461533788889327
+          },
+          "valid_fraction": [
+            0.2521360759493671,
+            0.24441851265822784
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 67,
+            "median_abs_error_mm": 3.759676013031177,
+            "p90_abs_error_mm": 5.636368560049654,
+            "median_bias_mm": 3.759676013031177
+          },
+          "foundation_stereo": {
+            "valid_points": 67,
+            "median_abs_error_mm": 3.2741860662762745,
+            "p90_abs_error_mm": 3.7766384056441282,
+            "median_bias_mm": 3.2741860662762745
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 67,
+            "median_abs_error_mm": 4.074762901313145,
+            "p90_abs_error_mm": 5.840968868843798,
+            "median_bias_mm": 4.074762901313145
+          },
+          "foundation_stereo": {
+            "valid_points": 67,
+            "median_abs_error_mm": 3.155020174971379,
+            "p90_abs_error_mm": 3.7258460489448697,
+            "median_bias_mm": 3.155020174971379
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_left",
+      "frame_id": "000001",
+      "corners": 81,
+      "pnp_rms_px": 0.11601096197189675,
+      "reference_z_range_m": [
+        0.18790069670573334,
+        0.40030602385917424
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276718,
+          "nanosec": 886797000,
+          "frame_id": "clawbot_cam_left_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276718,
+          "nanosec": 854805000,
+          "frame_id": "clawbot_cam_left_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.07547493989113718,
+          "left": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.9075571424063122,
+            "p90_abs_error_mm": 2.5930610955149924,
+            "median_bias_mm": -0.8261889008521206
+          },
+          "right": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.7327149127578925,
+            "p90_abs_error_mm": 1.9568386972330098,
+            "median_bias_mm": -0.5600944018178122
+          },
+          "valid_fraction": [
+            0.21345703125,
+            0.1964375
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4319665340008214,
+          "left": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.27107521189712047,
+            "p90_abs_error_mm": 1.0293972355687186,
+            "median_bias_mm": -0.24906740925034754
+          },
+          "right": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.4571648439620768,
+            "p90_abs_error_mm": 1.2732056439311301,
+            "median_bias_mm": -0.44746779925769475
+          },
+          "valid_fraction": [
+            0.2603984375,
+            0.24469140625
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.9075571424063122,
+            "p90_abs_error_mm": 2.5930610955149924,
+            "median_bias_mm": -0.8261889008521206
+          },
+          "foundation_stereo": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.27107521189712047,
+            "p90_abs_error_mm": 1.0293972355687186,
+            "median_bias_mm": -0.24906740925034754
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.7327149127578925,
+            "p90_abs_error_mm": 1.9568386972330098,
+            "median_bias_mm": -0.5600944018178122
+          },
+          "foundation_stereo": {
+            "valid_points": 81,
+            "median_abs_error_mm": 0.4571648439620768,
+            "p90_abs_error_mm": 1.2732056439311301,
+            "median_bias_mm": -0.44746779925769475
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_left",
+      "frame_id": "000026",
+      "corners": 71,
+      "pnp_rms_px": 0.10904779608899143,
+      "reference_z_range_m": [
+        0.21394119606685205,
+        0.4278266596306044
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276827,
+          "nanosec": 717638000,
+          "frame_id": "clawbot_cam_left_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276827,
+          "nanosec": 717638000,
+          "frame_id": "clawbot_cam_left_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.07448609406128526,
+          "left": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.8020282479221374,
+            "p90_abs_error_mm": 1.9954903986761368,
+            "median_bias_mm": -0.4486580094275605
+          },
+          "right": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.8020282479221374,
+            "p90_abs_error_mm": 1.7985412800746172,
+            "median_bias_mm": -0.21395662275361382
+          },
+          "valid_fraction": [
+            0.219765625,
+            0.208640625
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.43318231811281294,
+          "left": {
+            "valid_points": 70,
+            "median_abs_error_mm": 0.20407135935721077,
+            "p90_abs_error_mm": 0.8759371031155873,
+            "median_bias_mm": -0.1375491837798115
+          },
+          "right": {
+            "valid_points": 70,
+            "median_abs_error_mm": 0.2276605819331312,
+            "p90_abs_error_mm": 0.6885936775044732,
+            "median_bias_mm": -0.031110219691682373
+          },
+          "valid_fraction": [
+            0.279296875,
+            0.2696328125
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.8020282479221374,
+            "p90_abs_error_mm": 1.9954903986761368,
+            "median_bias_mm": -0.4486580094275605
+          },
+          "foundation_stereo": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.19926578549939178,
+            "p90_abs_error_mm": 0.8829737351997881,
+            "median_bias_mm": -0.1330261973780944
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.8020282479221374,
+            "p90_abs_error_mm": 1.7985412800746172,
+            "median_bias_mm": -0.21395662275361382
+          },
+          "foundation_stereo": {
+            "valid_points": 69,
+            "median_abs_error_mm": 0.2239870736341909,
+            "p90_abs_error_mm": 0.6914601708177593,
+            "median_bias_mm": -0.027425594611940607
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_left",
+      "frame_id": "000051",
+      "corners": 45,
+      "pnp_rms_px": 0.12647468464360861,
+      "reference_z_range_m": [
+        0.21186405055086938,
+        0.37716737319535604
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276929,
+          "nanosec": 288394000,
+          "frame_id": "clawbot_cam_left_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276929,
+          "nanosec": 288394000,
+          "frame_id": "clawbot_cam_left_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.07572490896563977,
+          "left": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.7162207554931022,
+            "p90_abs_error_mm": 2.4822127811436783,
+            "median_bias_mm": -0.5685938120912754
+          },
+          "right": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.6253482447163283,
+            "p90_abs_error_mm": 1.9475738476563753,
+            "median_bias_mm": -0.27525298879585436
+          },
+          "valid_fraction": [
+            0.14303515625,
+            0.1355078125
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4347971170209348,
+          "left": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.40634328832087063,
+            "p90_abs_error_mm": 1.0169792603338723,
+            "median_bias_mm": -0.40634328832087063
+          },
+          "right": {
+            "valid_points": 45,
+            "median_abs_error_mm": 0.3207377387606236,
+            "p90_abs_error_mm": 1.066114292292919,
+            "median_bias_mm": -0.3207377387606236
+          },
+          "valid_fraction": [
+            0.2288671875,
+            0.22212109375
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.7162207554931022,
+            "p90_abs_error_mm": 2.4822127811436783,
+            "median_bias_mm": -0.5685938120912754
+          },
+          "foundation_stereo": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.40634328832087063,
+            "p90_abs_error_mm": 1.0169792603338723,
+            "median_bias_mm": -0.40634328832087063
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.6253482447163283,
+            "p90_abs_error_mm": 1.9475738476563753,
+            "median_bias_mm": -0.27525298879585436
+          },
+          "foundation_stereo": {
+            "valid_points": 44,
+            "median_abs_error_mm": 0.3136871971327615,
+            "p90_abs_error_mm": 1.0083378644391188,
+            "median_bias_mm": -0.3136871971327615
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_right",
+      "frame_id": "000001",
+      "corners": 88,
+      "pnp_rms_px": 0.1359267042555679,
+      "reference_z_range_m": [
+        0.20330690288466383,
+        0.4090944548354702
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276461,
+          "nanosec": 888151000,
+          "frame_id": "clawbot_cam_right_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276461,
+          "nanosec": 220119000,
+          "frame_id": "clawbot_cam_right_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.0742042229976505,
+          "left": {
+            "valid_points": 84,
+            "median_abs_error_mm": 0.7410295289404234,
+            "p90_abs_error_mm": 1.6569056160677498,
+            "median_bias_mm": 0.4380771908833042
+          },
+          "right": {
+            "valid_points": 84,
+            "median_abs_error_mm": 0.7956194489130153,
+            "p90_abs_error_mm": 2.1118616681336966,
+            "median_bias_mm": 0.7519160899800148
+          },
+          "valid_fraction": [
+            0.202296875,
+            0.21716796875
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4353589169913903,
+          "left": {
+            "valid_points": 85,
+            "median_abs_error_mm": 1.2748996765071796,
+            "p90_abs_error_mm": 1.9433773365858167,
+            "median_bias_mm": 1.2748996765071796
+          },
+          "right": {
+            "valid_points": 85,
+            "median_abs_error_mm": 1.0142317801245526,
+            "p90_abs_error_mm": 1.571075539866995,
+            "median_bias_mm": 1.0142317801245526
+          },
+          "valid_fraction": [
+            0.2284765625,
+            0.24596875
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 84,
+            "median_abs_error_mm": 0.7410295289404234,
+            "p90_abs_error_mm": 1.6569056160677498,
+            "median_bias_mm": 0.4380771908833042
+          },
+          "foundation_stereo": {
+            "valid_points": 84,
+            "median_abs_error_mm": 1.269879201922397,
+            "p90_abs_error_mm": 1.9478748900095935,
+            "median_bias_mm": 1.269879201922397
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 84,
+            "median_abs_error_mm": 0.7956194489130153,
+            "p90_abs_error_mm": 2.1118616681336966,
+            "median_bias_mm": 0.7519160899800148
+          },
+          "foundation_stereo": {
+            "valid_points": 84,
+            "median_abs_error_mm": 1.0134960612084298,
+            "p90_abs_error_mm": 1.5718507391380254,
+            "median_bias_mm": 1.0134960612084298
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_right",
+      "frame_id": "000026",
+      "corners": 80,
+      "pnp_rms_px": 0.1241563631943541,
+      "reference_z_range_m": [
+        0.18372674293803448,
+        0.3854835959067964
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276594,
+          "nanosec": 279538000,
+          "frame_id": "clawbot_cam_right_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276594,
+          "nanosec": 279538000,
+          "frame_id": "clawbot_cam_right_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.07520300894975662,
+          "left": {
+            "valid_points": 60,
+            "median_abs_error_mm": 0.5834877524313747,
+            "p90_abs_error_mm": 1.783491020572581,
+            "median_bias_mm": 0.46105514532729375
+          },
+          "right": {
+            "valid_points": 62,
+            "median_abs_error_mm": 0.7923670958912415,
+            "p90_abs_error_mm": 1.9621478774619838,
+            "median_bias_mm": 0.5972554448959999
+          },
+          "valid_fraction": [
+            0.190140625,
+            0.20379296875
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.43481115193571895,
+          "left": {
+            "valid_points": 59,
+            "median_abs_error_mm": 1.248786626195042,
+            "p90_abs_error_mm": 1.665872000658697,
+            "median_bias_mm": 1.248786626195042
+          },
+          "right": {
+            "valid_points": 61,
+            "median_abs_error_mm": 1.0459467630942743,
+            "p90_abs_error_mm": 1.547982795599867,
+            "median_bias_mm": 1.0419429136619973
+          },
+          "valid_fraction": [
+            0.226875,
+            0.24399609375
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 59,
+            "median_abs_error_mm": 0.5815481177406656,
+            "p90_abs_error_mm": 1.7477128111431763,
+            "median_bias_mm": 0.4776370198960045
+          },
+          "foundation_stereo": {
+            "valid_points": 59,
+            "median_abs_error_mm": 1.248786626195042,
+            "p90_abs_error_mm": 1.665872000658697,
+            "median_bias_mm": 1.248786626195042
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 60,
+            "median_abs_error_mm": 0.7871987901583444,
+            "p90_abs_error_mm": 1.9355579212341933,
+            "median_bias_mm": 0.6744594483075878
+          },
+          "foundation_stereo": {
+            "valid_points": 60,
+            "median_abs_error_mm": 1.0459185498158385,
+            "p90_abs_error_mm": 1.4261411384190739,
+            "median_bias_mm": 1.0439166250997
+          }
+        }
+      }
+    },
+    {
+      "camera": "wrist_right",
+      "frame_id": "000051",
+      "corners": 88,
+      "pnp_rms_px": 0.09718415232718472,
+      "reference_z_range_m": [
+        0.1874978892198644,
+        0.461214091367875
+      ],
+      "capture_headers": {
+        "left": {
+          "sec": 1796276705,
+          "nanosec": 438432000,
+          "frame_id": "clawbot_cam_right_color_frame_left"
+        },
+        "right": {
+          "sec": 1796276705,
+          "nanosec": 438432000,
+          "frame_id": "clawbot_cam_right_color_frame_right"
+        }
+      },
+      "backends": {
+        "sgbm": {
+          "elapsed_s": 0.07528174994513392,
+          "left": {
+            "valid_points": 78,
+            "median_abs_error_mm": 1.4594067081116768,
+            "p90_abs_error_mm": 2.9161926954212656,
+            "median_bias_mm": 1.433465592922567
+          },
+          "right": {
+            "valid_points": 78,
+            "median_abs_error_mm": 1.7375069619716965,
+            "p90_abs_error_mm": 3.6149181430019377,
+            "median_bias_mm": 1.7103346721563661
+          },
+          "valid_fraction": [
+            0.21028515625,
+            0.22240234375
+          ]
+        },
+        "foundation_stereo": {
+          "elapsed_s": 0.4371796400519088,
+          "left": {
+            "valid_points": 79,
+            "median_abs_error_mm": 1.9178816969687706,
+            "p90_abs_error_mm": 2.9624963921628944,
+            "median_bias_mm": 1.9178816969687706
+          },
+          "right": {
+            "valid_points": 79,
+            "median_abs_error_mm": 1.5730826679515864,
+            "p90_abs_error_mm": 2.5059387047338233,
+            "median_bias_mm": 1.5730826679515864
+          },
+          "valid_fraction": [
+            0.23916796875,
+            0.2606875
+          ]
+        }
+      },
+      "common_points": {
+        "left": {
+          "sgbm": {
+            "valid_points": 76,
+            "median_abs_error_mm": 1.433465592922567,
+            "p90_abs_error_mm": 2.740376886654239,
+            "median_bias_mm": 1.433465592922567
+          },
+          "foundation_stereo": {
+            "valid_points": 76,
+            "median_abs_error_mm": 1.9524985388212068,
+            "p90_abs_error_mm": 2.970935272958303,
+            "median_bias_mm": 1.9524985388212068
+          }
+        },
+        "right": {
+          "sgbm": {
+            "valid_points": 76,
+            "median_abs_error_mm": 1.7103346721563661,
+            "p90_abs_error_mm": 3.3872998970763124,
+            "median_bias_mm": 1.7103346721563661
+          },
+          "foundation_stereo": {
+            "valid_points": 76,
+            "median_abs_error_mm": 1.5716287669607643,
+            "p90_abs_error_mm": 2.5149487409840967,
+            "median_bias_mm": 1.5716287669607643
+          }
+        }
+      }
+    }
+  ]
+}

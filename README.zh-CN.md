@@ -134,6 +134,13 @@ bash scripts/setup.sh base
 
 完整流程见 [docs/franka.md](docs/franka.md) 与 [docs/piper.md](docs/piper.md)；仿真见 [docs/simulators.md](docs/simulators.md)
 
+Linker 双臂的动作受阻处理与离线回归验证见 [docs/linker_motion_guard.md](docs/linker_motion_guard.md)。
+三视图方向配置、参考视图记录及离线标定检查见 [docs/linker_view_guidance.md](docs/linker_view_guidance.md)。
+标定双目测距、执行中的三路深度预览及测量点显示见 [docs/linker_calibrated_depth.md](docs/linker_calibrated_depth.md)。
+由 harness 规划 stage 并决定调用时机的 LinkerGrasp 抓取 skill 见 [docs/linkergrasp_skill.md](docs/linkergrasp_skill.md)。
+左手 O6 自适应抓取、禁用右侧硬件时，使用统一模式 B 和 `configs/robot_linker_durian_left_adaptive.yaml`。
+右手不可用时，可使用左手已记录抓型继续榴莲抓取放置；配置及启动方式见[仅左手实验](docs/linker_pick_place_poses.md#left-only-durian-trial)。
+
 ### 4. 仓库结构
 
 | 路径 | 内容 |

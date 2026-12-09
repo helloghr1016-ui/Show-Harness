@@ -28,7 +28,7 @@ A) YES -> WRIST view is the primary guide, Judge AFFORD's position vs fingertips
 - AFFORD between image top and fingertips -> MV_BACK
 - AFFORD roughly centered between fingertips -> MV_DOWN
 - Need to lift or retreat after a RELEASE, or regrasp -> MV_UP
-B) NO -> front view is the primary guide. Judge that arm's TARGET vs its gripper (before GRASP) or holding object (after GRASP):
+B) NO -> front view is the primary guide. Judge that arm's TARGET vs its gripper (before a grasp is visually confirmed) or held object (after a grasp is visually confirmed):
 - TARGET closer to image left  -> MV_LEFT
 - TARGET closer to image right -> MV_RIGHT
 - TARGET closer to image bottom -> MV_FWD
@@ -48,7 +48,7 @@ ATTENTION:
 
 GRIPPER (per arm):
 - GRASP when BOTH front view and wrist view confirm AFFORD is clearly between the center of fingertips
-- RELEASE only when BOTH front view and wrist view confirm that the whole holding object is above destination's center
+- RELEASE only when BOTH front view and wrist view confirm that the whole holding object is above destination's center{gesture}
 
 Think one visual sentence covering both arms, then commit.
 {output_contract}

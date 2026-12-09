@@ -224,6 +224,15 @@ def main() -> int:
     prompts_cfg = load_prompt_dir(args.prompts_dir)
     cfg = build_config(args, robot_cfg)
     cfg["hardware"] = hardware
+    from core.view_guidance import prepare_controller_prompt, validate_motion_conventions
+    from core.linker.grasp_recovery import resolve_visual_grasp_config
+
+    validate_motion_conventions(cfg, primitives_cfg)
+    resolve_visual_grasp_config(cfg, mode="single")
+    if hardware == "linker":
+        for key, template in prompts_cfg.items():
+            if key.startswith("controller") and isinstance(template, str):
+                prepare_controller_prompt(cfg, template)
     if hardware == "franka":
         resolve_franka_begin(cfg)
     resolve_z_floor_name(cfg, args)

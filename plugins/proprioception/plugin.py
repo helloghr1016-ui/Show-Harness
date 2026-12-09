@@ -96,7 +96,9 @@ class ProprioceptionPlugin:
         except (TypeError, ValueError):
             return ""
         gap_cm = (eef_z - table) * 100.0
-        if holding:
+        if proprio.get("gripper_state_source") == "hand_gesture":
+            hint = _fragment("hint_hand_gesture")
+        elif holding:
             hint = _fragment("hint_holding")
         else:
             hint = _fragment("hint_descend").replace(
@@ -143,6 +145,11 @@ class ProprioceptionPlugin:
         """
         if not self.enabled or not proprio:
             return ""
+        if proprio.get("gripper_state_source") == "hand_gesture":
+            return (
+                "- Hand gesture feedback does not measure object retention or jaw width; "
+                "verify the grasp or release from images."
+            )
         try:
             width_m = float(proprio.get("gripper_width"))
         except (TypeError, ValueError):

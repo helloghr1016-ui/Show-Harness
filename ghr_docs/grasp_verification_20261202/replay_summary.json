@@ -1,0 +1,32 @@
+{
+  "model": "gpt-6.2-astra",
+  "run": "rollouts/real/Relay-CoT-dual/1202/task_0/10-16-05",
+  "hardware_connected": false,
+  "policy_called": false,
+  "checks": [
+    {
+      "step": 17,
+      "state": "UNKNOWN",
+      "evidence": {
+        "object_motion": "UNCLEAR",
+        "finger_relation": "ENCLOSED",
+        "support": "UNCLEAR",
+        "retry_adjustment": "UNKNOWN",
+        "reason": "In B the near finger extends past the durian; in D and F it curls around one side with an opposing finger around the other. In C and E the fruit remains just right of the tray, with too little visible displacement to tell whether it followed the lift. No clear gap is visible between the fruit and the table."
+      },
+      "latency_s": 20.211
+    },
+    {
+      "step": 22,
+      "state": "EMPTY",
+      "evidence": {
+        "object_motion": "STAYED",
+        "finger_relation": "SEPARATE",
+        "support": "SUPPORTED",
+        "retry_adjustment": "LOWER",
+        "reason": "In A, C and E the durian stays on the table just upper right of the tray. In C the closed fingertips are at the top of the fruit rather than around its sides. In E they have risen clear while the fruit remains in place."
+      },
+      "latency_s": 12.257
+    }
+  ]
+}

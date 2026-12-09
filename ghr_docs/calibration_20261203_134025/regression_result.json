@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-03",
+  "passed": 208,
+  "failed": 0,
+  "duration_s": 0.94,
+  "exit_code": 0,
+  "interpreter": "/home/evolabs/miniconda3/envs/linker-lerobot/bin/python",
+  "wrapper": "scripts/ci_run.py + runtime_resources.py compute from the maintained linker_lerobot checkout",
+  "pytest_arguments": [
+    "-q",
+    "tests/test_calibrated_depth.py",
+    "tests/test_visual_grasp_recovery.py",
+    "tests/test_grasp_verifier.py",
+    "tests/test_linker_hand_feedback.py",
+    "tests/test_view_guidance.py",
+    "tests/test_frame_alignment.py",
+    "tests/test_linker_dual_motion.py",
+    "tests/test_dual_motion_feedback.py",
+    "tests/test_dual_failed_cleanup.py"
+  ],
+  "scope": "offline regressions with mocked hardware/model calls and synthetic stereo; no live robot or camera verification",
+  "captured_summary": "208 passed in 0.94s"
+}

@@ -1,0 +1,5 @@
+HAND GESTURES (per arm): each word shapes the whole hand in place; the arm does not move.
+{gesture_lines}
+- A [close] gesture follows the GRASP rule (AFFORD clearly inside the hand in BOTH views); completion reports the hand action, not proof that an object is held
+- An [open] gesture follows the RELEASE rule; verify from the images that the object is released and supported at the destination
+- Use a gesture only when the stage goal needs that hand shape; otherwise GRASP / RELEASE

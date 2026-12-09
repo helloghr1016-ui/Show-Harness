@@ -1,0 +1,156 @@
+# Linker rig (two Rokae arms + LinkerHand O6 hands), zero-shot mode: one frontier VLM
+# jointly drives both arms (scripts/run_real_dual.py mode B) -- e.g. folding cloth.
+#
+# Layering (see robot_franka.yaml for the mechanism): the station identity and the
+# per-arm calibration come from configs/site/linker.yaml (copy linker.yaml.example);
+# the optional layers carry internal endpoints and the active experiment state.
+defaults:
+  - site/linker.yaml
+  - {path: backends/internal.yaml, optional: true}
+overlays:
+  - {path: experiments/current_linker.yaml, optional: true}
+
+# ----- Task -----------------------------------------------------------------
+task: "Fold the t-shirt on the table in half: both hands pinch the two bottom corners, lift them and lay them onto the collar, then press the fold flat"
+
+# ----- VLM ------------------------------------------------------------------
+vlm_backend: gemini   # gemini | chatgpt (see vlm_backends below)
+
+# ----- Rollout --------------------------------------------------------------
+max_steps: 120
+
+# ----- Plugins ----------------------------------------------------------------
+plugins:
+  subgoal: true
+  proprioception: true
+  recovery: false      # needs a jaw width; a dexterous hand has none
+  variable_step: false # not composed in mode B
+  view_select: false
+  dagger: true
+  mem_text: true
+  smooth: true
+  action_chunk: false
+  coords: false
+  mcq: false
+  deepplan: false
+  rotation: false
+  video_ref: false
+  affordance: false
+  gesture: true        # the HAND_* words below
+
+# ----- Hand gestures (one VLM word per entry; pick the ones you want) ------------
+# Each HAND_* word runs one hand primitive in place (the arm does not move).
+#   primitive: a built-in primitive of the hand (open, pinch, index_pinch, tripod, fist,
+#              large_wrap, relax_grip, ...; scripts/linker/rig_check.py gesture --list) or
+#              named_pose:<name> for a pose recorded in the station's hand pose file.
+#   closes:    true -> the hand holds something afterwards (treated like GRASP);
+#              false -> the hand is empty afterwards (treated like RELEASE).
+#   hint:      when the VLM should use it (shown in the prompt).
+#   timeout_s: optional per-gesture limit (default hand.gesture_timeout_s).
+# Delete an entry to remove the word; add one to offer a new gesture.
+gestures:
+  HAND_PINCH:
+    primitive: pinch
+    closes: true
+    hint: "thumb-index pinch: grab a thin cloth edge or a corner"
+  HAND_FIST:
+    primitive: fist
+    closes: true
+    hint: "close the whole hand around a bunched handful of cloth"
+  HAND_OPEN:
+    primitive: open
+    closes: false
+    hint: "flat open hand: let go, or press the cloth flat with the palm"
+  # HAND_FOLD:
+  #   primitive: named_pose:fold_clothe
+  #   closes: true
+  #   hint: "the recorded cloth-folding grip"
+
+# ----- Hands -------------------------------------------------------------------
+# GRASP / RELEASE stay in the vocabulary and run these primitives.
+hand:
+  model: o6
+  grasp_gesture: pinch
+  release_gesture: open
+  gesture_timeout_s: 3.0
+  hand_speed_scale: 1.0
+
+# ----- Plugin settings ---------------------------------------------------------
+fine_step_m: 0.02
+up_step_m: 0.04
+mem_text_len: 3
+affordance_verify_rounds: 1
+video_ref_frames: 8
+
+# ----- Models ---------------------------------------------------------------
+vlm:
+  base_url: http://localhost:8000/v1
+
+vlm_backends:
+  gemini:
+    provider: gemini
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai
+    model: gemini-3.1-pro    # the paper's default zero-shot model
+    api_key_env: GEMINI_API_KEY
+    max_tokens: 2048
+    reasoning_cot: true
+    max_retries: 10
+    reasoning_effort: medium   # low | medium | high
+  chatgpt:
+    provider: openai
+    base_url: https://api.openai.com/v1
+    model: gpt-5.5
+    api_key_env: CHATGPT_API_KEY
+    max_tokens: 2048
+    reasoning_cot: true
+    reasoning_effort: medium   # low | medium | high
+    max_retries: 10
+
+# ----- Hardware target --------------------------------------------------------
+hardware: linker
+primitives_config: configs/primitives_linker.yaml
+
+# Backend: station preset (from the site file), command rate, IK and BEGIN motion.
+linker:
+  control_hz: 50.0
+  ik_iterations: 30
+  ik_max_jump_rad: 0.35         # reject a step whose IK solution jumps more (branch flip)
+  ik_position_tolerance_m: 0.002 # excess FK error rejects the target and holds both arms
+  ik_orientation_tolerance_rad: 0.035 # ~2 deg; reject a target whose orientation was not solved
+  begin_speed_rad_s: 0.15       # joint speed of the BEGIN move
+  reach_tolerance_rad: 0.01     # a step has arrived when every joint is this close
+  reach_timeout_s: 3.0
+  divergence_resync_m: 0.03
+  cameras:                      # names in the preset's robot.cameras
+    front: head_left
+    wrist_left: left_left
+    wrist_right: right_left
+
+robot:
+  settle_steps: 2
+  settle_dt_s: 0.02
+
+# ----- View geometry ----------------------------------------------------------
+# This profile describes the measured front-camera mounting, not all ego cameras.
+is_ego: true          # legacy hardware flag; explicit guidance below takes precedence
+motion_frame: base    # both arms share the torso/world frame
+view_guidance:
+  profile: linker_front_base_v1
+  wrist_left: contact_only
+  wrist_right: contact_only
+
+# ----- Safety rules (SHARED) --------------------------------------------------
+# !! CALIBRATE BEFORE AUTONOMOUS RUNS !! A real run refuses to start until each arm is
+# protected either by the FK hand guard (hand.floor.<side> in site/linker.yaml: urdf +
+# mount + calibrated table_z_m) or by a measured scalar arms.<side>.z_floor_m. The hand
+# guard is preferred: it follows the O6 finger pose and the wrist orientation, which a
+# single scalar cannot. Mock runs capture at the start pose.
+enable_z_floor: true
+z_floor_m: null
+open_width_m: 0.08    # pseudo width of a flat open hand
+gripper_color: ""
+high_above_table_m: 0.15   # gap (eef_z - z_floor)
+
+# ----- Poses --------------------------------------------------------------------
+# BEGIN = the station's {left,right}_initial_pose.json (recorded with linker_lerobot).
+move_to_begin_on_init: true

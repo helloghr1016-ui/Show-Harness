@@ -1,0 +1,60 @@
+# LinkerGrasp skill in the unified stage controller. Local paths/calibration live
+# in site/linkergrasp.yaml; start from its .example template.
+defaults:
+  - robot_linker.yaml
+  - site/linker_depth.yaml
+overlays:
+  - site/linkergrasp.yaml
+
+task: >-
+  Pick up the target object from the table with the right hand and place it at
+  the requested destination. Keep the left arm clear. Plan GRASP, LIFT, MOVE,
+  PLACE, RELEASE and RETREAT stages as needed. Use ADAPTIVE_GRASP within GRASP
+  when a clear local approach is available. Verify retention with a small lift
+  before carrying. Complete only after the object is supported at the destination.
+
+plugins:
+  adaptive_grasp: true
+  gesture: false
+  rotation: true
+gestures: null
+
+rotate_step_deg: 5.0
+rotate_max_accum_deg: 30.0
+
+visual_grasp_recovery:
+  enabled: true
+  max_retries: 2
+  approach_step_m: 0.01
+  probe_lift_m: 0.01
+  max_probe_steps: 3
+  max_probe_lift_m: 0.03
+  max_descent_m: 0.12
+
+adaptive_grasp:
+  sides: [right]
+  repo_path: ../LinkerGrasp
+  planning_timeout_s: 180
+  max_attempts_per_stage: 2
+  max_target_shift_m: 0.01
+  execution:
+    # LinkerGrasp-style joint endpoint approach: solve the pregrasp (10 cm above
+    # + 10 cm side, grasp orientation) and grasp endpoints, then MoveJ/MoveAbsJ.
+    # The Cartesian budget fields remain as a fallback for approach_mode: cartesian.
+    approach_mode: joint
+    joint_speed_rad_s: 0.5
+    pregrasp_height_m: 0.10
+    pregrasp_side_m: 0.10
+    max_translation_m: 0.15
+    max_rotation_rad: 0.8
+    translation_step_m: 0.005
+    rotation_step_rad: 0.05
+    max_waypoints: 80
+    gross_max_translation_m: 0.50
+    gross_max_rotation_rad: 3.0
+    gross_translation_step_m: 0.005
+    gross_rotation_step_rad: 0.05
+    gross_max_waypoints: 200
+    timeout_s: 60
+    hand_duration_s: 1
+    hand_timeout_s: 4

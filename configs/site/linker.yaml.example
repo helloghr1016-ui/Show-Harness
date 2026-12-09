@@ -1,0 +1,84 @@
+# Linker rig identity + per-arm calibration: copy this file to configs/site/linker.yaml
+# (git-ignored) and fill in your station.
+#   preset_path: the linker_lerobot station preset.json (arms, hands, cameras). The
+#                BEGIN pose is read from {left,right}_initial_pose.json next to it.
+#   pose_dir:    where the recorded hand poses live (named_pose:<name> gestures);
+#                defaults to $HAND_GESTURE_POSE_DIR.
+#   z_floor_m:   optional scalar TCP height (m) in the ALIGNED TORSO/WORLD frame (z up,
+#                the same frame as hand.floor.<side>.table_z_m). Values measured along an
+#                arm's own base z axis (valid before the world-frame alignment) are NOT
+#                heights and must be re-measured. With an O6 hand a scalar cannot follow
+#                the finger pose, so prefer the FK hand guard below; keep this null.
+# Select a validated view profile for this mounting. Camera names below the main
+# robot config identify the three streams; wrist mounting still needs calibration.
+# view_guidance:
+#   profile: linker_front_base_v1
+#   wrist_left: contact_only
+#   wrist_right: contact_only
+linker:
+  preset_path: /path/to/stations/<station>/preset.json
+  # pose_dir: /path/to/stations/<station>/poses
+  # Optional base-frame alignment override. Normally auto-detected from the station's
+  # <station>/models/driver.urdf world -> <side>_base_link fixed joint. Show-Harness
+  # aligns each arm's own base frame to that torso/world frame (z up) because the arm
+  # base z axes are not vertical on the station; every pose, MV_* direction, z floor
+  # and table height is then in the aligned frame.
+  # base_frames:
+  #   left:  {xyz: [0.0, 0.0, 0.0], rpy: [-1.5707963, 0.0, 0.0]}
+  #   right: {xyz: [0.0, -0.18, 0.0], rpy: [1.5707963, 0.0, 0.0]}
+
+arms:
+  left:
+    z_floor_m: null
+  right:
+    z_floor_m: null
+
+# FK hand guard (recommended with the dexterous hands). Per command -- and on every
+# 50 Hz tick from the MEASURED joints -- the rig computes the lowest point of the hand
+# from the O6 URDF, the hand joints and the wrist orientation, and keeps it above
+# table_z_m + floor_clearance_m. This is what makes the floor correct for an open hand,
+# a fist and a rotated wrist alike.
+#
+#   urdf:          the hand model for THIS side. linker_lerobot ships the right O6 model
+#                  (third_party/primitive/data/urdf/o6/right/linkerhand_o6_right.urdf);
+#                  the left model must come from the LinkerHand SDK -- the right model is
+#                  NOT a valid mirror (different thumb limits).
+#   mount_xyz/rpy: the rigid transform from the hand-base link (rh_/lh_hand_base_link)
+#                  into the arm TCP (r_tcp/l_tcp), meters / radians. Establish the
+#                  physical adapter stack (height and
+#                  any lateral offset) and its clocking. Zero is only right when the hand
+#                  base sits exactly on the TCP.
+#                  For an axial mount with no lateral offset, measure
+#                  h = flange face -> hand base plate along the tool axis (link7 +Z, m).
+#                  If the runtime TCP coincides with the SDK flange, use
+#                      mount_xyz = [0.0, 0.0, h]
+#                  and the measured installation rotation in mount_rpy. The common
+#                  AR507 +0.097 m is link7 -> flange/TCP, already in the arm chain;
+#                  it is not another offset to subtract from h. Verify your model.
+#   table_z_m:     tabletop height (m) in the ALIGNED TORSO/WORLD frame (z up), per side.
+#                  Accept a direct measurement without connecting hardware:
+#                    scripts/linker/rig_check.py set-table --side <side> --table-z <height-m>
+#                  For a horizontal table h meters vertically below a base origin at
+#                  world height b, enter b-h. Do not measure along a horizontal base-Z.
+#                  Alternatively, touch the bare table and record it:
+#                    scripts/linker/rig_check.py calibrate --side <side> --record --label open_touch
+#                  Use --write after consistent contacts in different poses. Both methods
+#                  write table_calibration with the model/mount used for measurement.
+#   table_calibration: null means pending; ordinary motion refuses before connection.
+#                  Changing a bound mount/model/table invalidates its calibration.
+#                  Do not delete this key to bypass a pending calibration.
+hand:
+  floor_clearance_m: 0.005
+  floor:
+    left:
+      urdf: /path/to/linkerhand_o6_left.urdf
+      mount_xyz: [0.0, 0.0, 0.0]
+      mount_rpy: [0.0, 0.0, 0.0]
+      table_z_m: null
+      table_calibration: null
+    right:
+      urdf: /path/to/linker_lerobot/third_party/primitive/data/urdf/o6/right/linkerhand_o6_right.urdf
+      mount_xyz: [0.0, 0.0, 0.0]
+      mount_rpy: [0.0, 0.0, 0.0]
+      table_z_m: null
+      table_calibration: null

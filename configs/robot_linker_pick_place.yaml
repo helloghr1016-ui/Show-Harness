@@ -1,0 +1,84 @@
+# Mode B pick-and-place trial for an object that fits a verified single-hand grasp.
+# Inherit the resolved station, backend and motion guards from the existing rig.
+defaults:
+  - robot_linker.yaml
+  # Separate task poses from the folding station's initial-pose files.
+  - site/linker_pick_place.yaml
+
+task: >-
+  Pick up the durian from the table and place it inside the metal tray.
+  Choose exactly one arm with an unobstructed approach to both the durian and
+  the tray. Give the other arm an empty stage track and keep it out of the task.
+  Approach and align the open hand with the durian. XY alignment alone does not
+  establish grasp height: lower the open fingers in small steps while the approach
+  and table clearance are visibly clear, reobserving after each step. Report CONTACT
+  only when the fingers visibly surround the grasp region at its actual height,
+  then GRASP using the configured recorded grasp_durian hand pose.
+  After closing, make a small verification lift. If the independent check reports
+  PROBE_READY (the fingers enclose the fruit, it follows upward, only the support gap
+  is unclear, and upward clearance is visible), make another small verification lift
+  within the runner's remaining count and height budgets, reporting UNKNOWN with
+  MV_UP@BOTH. Reobserve after each step and stay in GRASP until HELD is confirmed.
+  Generic UNKNOWN does not permit extra movement. Report HELD only when
+  the durian visibly follows the hand off its support. If the hand is visibly empty
+  and the durian remains on the table, report EMPTY with STILL@BOTH; the runner
+  will reopen and return to GRASP. Reacquire the durian at its actual position:
+  correct a sideways miss with small XY steps, or a too-high miss by lowering
+  the open hand. Do not automatically descend after a lateral miss. This recovery permits
+  reopening and correcting over the durian outside the tray, and does not require
+  the post-placement upward RETREAT. UNKNOWN means unclear, not a confirmed miss;
+  do not open a possibly held object. Each independent before/after check compares
+  the fruit to the fixed tray/table as well as the fingers. A prior HELD report
+  is not evidence for the current scene: revalidate retention after every move.
+  Only with current retention evidence, lift enough
+  to clear the table and the tray rim, move over the tray interior, and lower
+  until the durian is supported inside the tray. RELEASE, then RETREAT upward.
+  Do not move the tray. Complete the task only when the released durian rests
+  inside the tray and the hand is clear. If a single-hand grasp is not feasible,
+  hold still for operator intervention. If execution feedback reports blocked
+  motion, keep the grasp and reassess the route using that feedback and the images.
+  A joint limit will not clear by waiting or by repeating the same move.
+  A visually clear retreat opposite the blocked move, or an adjustment along
+  another axis, is allowed even if it temporarily increases distance to the tray.
+  ROTATE_CW / ROTATE_CCW adjust yaw; RT_PITCH_FWD / RT_PITCH_BACK adjust pitch;
+  RT_ROLL_LEFT / RT_ROLL_RIGHT adjust roll. Use a small turn when the hand and held
+  object have enough clearance; reassess reachability and grasp stability after each turn.
+  Each adjustment must pass the execution guard. Do not lower or release a HELD durian outside
+  the tray to escape a blocked move. If no safe adjustment is apparent, keep STILL;
+  the runner will stop for intervention after the bounded recovery budget.
+
+v0:
+  # Initial rejection plus three decisions to recover before requesting intervention.
+  max_blocked_steps: 4
+
+# Visual evidence replaces jaw-width recovery for this dexterous hand (Mode B).
+# Every descent/reopen still uses the existing FK, table and motion guards.
+visual_grasp_recovery:
+  enabled: true
+  max_retries: 3
+  approach_step_m: 0.01
+  # 20 mm per probe over a 60 mm total budget: 10 mm steps were below what the
+  # 256 px front/wrist views can reliably resolve, so the checker kept reporting
+  # "too little visible displacement" even while the fruit followed the hand.
+  probe_lift_m: 0.02
+  # Per close, including the first probe and manual lifts before verified retention.
+  max_probe_steps: 3
+  max_probe_lift_m: 0.06
+  # Cumulative approach descent commands per arm, including retries in this run.
+  max_descent_m: 0.12
+
+# Keep hand actions to GRASP / RELEASE for this trial. Reset the inherited
+# cloth-specific gesture entries as well as disabling the extra HAND_* words.
+plugins:
+  gesture: false
+  rotation: true
+gestures: null
+
+# All three world rotation axes, through the TCP, for alignment and recovery.
+rotate_step_deg: 5.0
+# Net explicit yaw-action travel only; pitch/roll have no extra angle cap.
+rotate_max_accum_deg: 30.0
+
+hand:
+  grasp_gesture: named_pose:grasp_durian
+  release_gesture: open

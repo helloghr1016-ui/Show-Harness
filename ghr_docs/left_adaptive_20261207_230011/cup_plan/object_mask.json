@@ -1,0 +1,21 @@
+{
+  "rgb": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/LinkerGrasp/examples/scenes/cup/rgb.png",
+  "resolution": [
+    2592,
+    1600
+  ],
+  "foreground_point": [
+    1656,
+    297
+  ],
+  "rectangle": [
+    1535,
+    106,
+    300,
+    474
+  ],
+  "iterations": 5,
+  "mask_area_pixels": 120290,
+  "mask_area_fraction": 0.02900511188271605,
+  "preview": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/object_mask_preview.png"
+}

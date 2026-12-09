@@ -1,0 +1,47 @@
+{
+  "score_version": "hug_visible_geometry_robot_independent_v1",
+  "score_interpretation": "lower is better; robot-independent rejection score based only on distance from the visible RGB-D object surface",
+  "robot_independent": true,
+  "candidate_semantics": "Every candidate is an unmodified complete MANO grasp sampled by HUG. The visible point cloud only rejects clearly detached candidates.",
+  "hug_pointcloud_input": "anchor_depth_rebuilt",
+  "hug_pointcloud_experiment": "single_view_baseline",
+  "single_view_limit": "The provisional best candidate is not validated for hidden-surface collision, force closure, or physical stability.",
+  "model_loaded_once": true,
+  "candidate_count": 1,
+  "contact_threshold_m": 0.02,
+  "pointcloud": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/experiment/virtual_scene/object_pointcloud.npz",
+  "target_point_original": [
+    935.0,
+    297.0
+  ],
+  "target_point_to_cloud_distance_px": 0.0,
+  "selection_status": "provisional",
+  "best_candidate": {
+    "candidate": "candidate_000",
+    "seed": 0,
+    "status": "success",
+    "hug_inference_ms": 823.2285371050239,
+    "retarget_input_representation": "canonical_grasp_state",
+    "hug_pointcloud_input": "anchor_depth_rebuilt",
+    "canonical_to_retarget_max_error": 8.305344550985083e-09,
+    "tip_surface_mean_m": 0.013586501590907574,
+    "tip_surface_best3_mean_m": 0.010326503776013851,
+    "tip_surface_min_m": 0.005754517391324043,
+    "tip_surface_max_m": 0.020873643457889557,
+    "tip_surface_distances_m": [
+      0.014834357425570488,
+      0.020873643457889557,
+      0.016079355031251907,
+      0.010390636511147022,
+      0.005754517391324043
+    ],
+    "contact_finger_count": 4,
+    "palm_surface_min_m": 0.010557957252384965,
+    "mesh_surface_min_m": 0.0005324844185292032,
+    "thumb_index_distance_m": 0.09124187380075455,
+    "visible_surface_rejection_penalty": 0.0,
+    "total_score": 0.0,
+    "rank": 1
+  },
+  "best_candidate_dir": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/virtual_right_candidates/candidate_000"
+}

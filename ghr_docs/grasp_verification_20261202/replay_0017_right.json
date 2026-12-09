@@ -1,0 +1,95 @@
+{
+  "state": "UNKNOWN",
+  "reason": "In B the near finger extends past the durian; in D and F it curls around one side with an opposing finger around the other. In C and E the fruit remains just right of the tray, with too little visible displacement to tell whether it followed the lift. No clear gap is visible between the fruit and the table.",
+  "retry_adjustment": "UNKNOWN",
+  "prompt": "INDEPENDENT GRASP CHECK. Judge only the pictured object and hand, not task progress.\nActing hand: RIGHT. Original grasp target: durian.\nSix images, in exact wire order:\nA = fixed front BEFORE CLOSE; B = acting wrist BEFORE CLOSE.\nC = fixed front BEFORE LAST ARM MOVE; D = acting wrist BEFORE LAST ARM MOVE.\nE = fixed front NOW; F = acting wrist NOW.\nMeasured last TCP translation in world meters: [3.948830052818986e-05, -1.5318792215335275e-05, 0.009935247164287564].\nMeasured last TCP rotation angle in radians: 0.0.\nThe wrist camera moves with the hand. Seeing the fruit in a wrist image does NOT prove it is held. Compare the fruit to the stationary tray/table in A,C,E, then inspect finger enclosure in B,D,F. If the hand moved away but the fruit stayed beside the tray, report STAYED and SEPARATE; do not imagine a carried fruit at the moving empty hand. Mere silhouette overlap proves no contact. FOLLOWED requires positive evidence the object translated or rotated WITH the hand. ENCLOSED requires actual finger enclosure; AIRBORNE requires visible separation from support. If occlusion, small image motion, or resolution prevents comparison, report UNCLEAR. For a definite miss, LOWER means fingers visibly closed above the grasp height; REALIGN means they visibly missed to one side at an otherwise usable height; otherwise UNKNOWN. No previous successful-grasp assertion is evidence. Do not choose actions.\nReturn JSON only with fields {\"object_motion\": \"FOLLOWED|STAYED|UNCLEAR\", \"finger_relation\": \"ENCLOSED|SEPARATE|UNCLEAR\", \"support\": \"AIRBORNE|SUPPORTED|UNCLEAR\", \"retry_adjustment\": \"LOWER|REALIGN|UNKNOWN\", \"reason\": \"concrete before/after visual evidence\"}",
+  "media": [
+    {
+      "slot": 0,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "agentview",
+      "t_offset": -2,
+      "sha1": "67813070d5c4",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    },
+    {
+      "slot": 1,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "wrist_right",
+      "t_offset": -2,
+      "sha1": "581dd0c4e2b5",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    },
+    {
+      "slot": 2,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "agentview",
+      "t_offset": -1,
+      "sha1": "82ae96d86d48",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    },
+    {
+      "slot": 3,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "wrist_right",
+      "t_offset": -1,
+      "sha1": "3b719ffa4a31",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    },
+    {
+      "slot": 4,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "agentview",
+      "t_offset": 0,
+      "sha1": "b2199e2a28d5",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    },
+    {
+      "slot": 5,
+      "part_type": "image_url",
+      "placeholder": "<image>",
+      "camera": "wrist_right",
+      "t_offset": 0,
+      "sha1": "8169a1da07db",
+      "shape": [
+        256,
+        256,
+        3
+      ]
+    }
+  ],
+  "raw_text": "{\"finger_relation\": \"ENCLOSED\", \"object_motion\": \"UNCLEAR\", \"reason\": \"In B the near finger extends past the durian; in D and F it curls around one side with an opposing finger around the other. In C and E the fruit remains just right of the tray, with too little visible displacement to tell whether it followed the lift. No clear gap is visible between the fruit and the table.\", \"retry_adjustment\": \"UNKNOWN\", \"support\": \"UNCLEAR\"}",
+  "latency_s": 20.211,
+  "evidence": {
+    "object_motion": "UNCLEAR",
+    "finger_relation": "ENCLOSED",
+    "support": "UNCLEAR",
+    "retry_adjustment": "UNKNOWN",
+    "reason": "In B the near finger extends past the durian; in D and F it curls around one side with an opposing finger around the other. In C and E the fruit remains just right of the tray, with too little visible displacement to tell whether it followed the lift. No clear gap is visible between the fruit and the table."
+  }
+}

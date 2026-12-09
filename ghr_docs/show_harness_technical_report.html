@@ -1,0 +1,1048 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Show-Harness 技术架构报告：让 VLM Agent 直接“玩”机器人</title>
+<meta name="author" content="Show-Harness Technical Report">
+<meta name="description" content="Show-Harness: Just a VLM Agent Can Play Robots — 架构、动作空间、插件、解释器、GUMI 数据与训练部署">
+<meta name="keywords" content="Show-Harness, VLM, robot, embodied agent, action words, interpreter, GUMI, LoRA, vLLM">
+<style>
+  :root{
+    --bg:#f5f7fb;
+    --panel:#ffffff;
+    --panel-2:#fbfcfe;
+    --ink:#122033;
+    --muted:#5a6b83;
+    --faint:#8494aa;
+    --line:#dde5f0;
+    --accent:#2563eb;
+    --accent-2:#1d4ed8;
+    --accent-soft:#eaf0ff;
+    --teal:#0f9d76;
+    --teal-soft:#e6f8f1;
+    --orange:#d97706;
+    --orange-soft:#fff5e6;
+    --red:#b91c1c;
+    --red-soft:#fef2f2;
+    --green:#15803d;
+    --green-soft:#ecfdf3;
+    --code:#0e1729;
+    --code-ink:#dbe6f6;
+    --radius:14px;
+    --shadow:0 1px 2px rgba(16,24,40,.05),0 10px 28px rgba(16,24,40,.06);
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Inter","Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:15px;line-height:1.72;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent-2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .layout{display:grid;grid-template-columns:260px minmax(0,1fr);max-width:1460px;margin:0 auto}
+  nav.toc{
+    position:sticky;top:0;align-self:start;height:100vh;overflow:auto;
+    padding:26px 18px 40px;border-right:1px solid var(--line);
+    background:rgba(255,255,255,.8);backdrop-filter:blur(10px);
+  }
+  nav.toc .brand{font-weight:850;font-size:15px;letter-spacing:.2px}
+  nav.toc .brand span{color:var(--accent)}
+  nav.toc .sub{font-size:11.5px;color:var(--muted);margin:4px 0 18px;line-height:1.5}
+  nav.toc ol{list-style:none;margin:0;padding:0}
+  nav.toc li{margin:1px 0}
+  nav.toc a{display:block;padding:6px 10px;border-radius:8px;color:#42506a;font-size:13px;line-height:1.4}
+  nav.toc a:hover{background:var(--accent-soft);text-decoration:none}
+  nav.toc .toc-sub a{padding-left:24px;font-size:12.2px;color:var(--muted)}
+  nav.toc .pill{display:inline-block;margin-top:16px;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-2);font-size:11px;font-weight:700}
+  main{padding:36px 48px 110px;min-width:0}
+  .hero{
+    position:relative;overflow:hidden;border-radius:22px;padding:40px 42px 34px;color:#eef4ff;
+    background:
+      radial-gradient(900px 400px at 8% -10%,rgba(37,99,235,.55),transparent 60%),
+      radial-gradient(700px 360px at 95% 0%,rgba(15,157,118,.36),transparent 55%),
+      linear-gradient(135deg,#0b1730 0%,#10234a 52%,#0b1d3c 100%);
+    box-shadow:var(--shadow);
+  }
+  .hero:after{
+    content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.04) 1px,transparent 1px);
+    background-size:38px 38px;mask-image:linear-gradient(to bottom,rgba(0,0,0,.8),transparent 75%);pointer-events:none;
+  }
+  .hero .eyebrow{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#9fc0ff;font-weight:750}
+  .hero h1{margin:8px 0 8px;font-size:36px;line-height:1.18;letter-spacing:-.02em;font-weight:850}
+  .hero h1 .thin{font-weight:500;color:#bcd2ff}
+  .hero .subtitle{font-size:16px;color:#c8d8f7;max-width:920px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .chip{padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);font-size:11.5px;color:#dbe7ff}
+  .hero .abstract{position:relative;z-index:1;margin:24px 0 0;padding:16px 18px;border-left:3px solid #66a3ff;background:rgba(5,12,28,.34);border-radius:0 10px 10px 0;font-size:13.5px;color:#d6e2fa;max-width:980px}
+  .hero .abstract b{color:#fff}
+  section{margin-top:46px}
+  h2{font-size:24px;line-height:1.3;margin:0 0 14px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px}
+  h2 .n{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:34px;height:34px;border-radius:10px;background:var(--accent);color:#fff;font-size:15px;font-weight:800;box-shadow:0 6px 14px rgba(37,99,235,.25)}
+  h3{font-size:17px;margin:26px 0 8px;color:#1e2d45}
+  h4{font-size:14.5px;margin:18px 0 6px;color:#334155}
+  p{margin:8px 0}
+  .lead{font-size:16px;color:#33415c}
+  .muted{color:var(--muted)}
+  .small{font-size:12.5px}
+  code{font-family:var(--mono);font-size:.9em;background:#edf1f8;border:1px solid #e1e7f1;border-radius:5px;padding:1px 5px;color:#24304a;white-space:nowrap}
+  pre{margin:14px 0;padding:18px 20px;border-radius:12px;overflow:auto;background:linear-gradient(180deg,#0f1b33,#0b1529);color:var(--code-ink);font-family:var(--mono);font-size:12.6px;line-height:1.65;border:1px solid #1d2c49;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}
+  pre code{background:none;border:0;padding:0;color:inherit;font-size:inherit;white-space:pre}
+  pre .c{color:#7f8ea8}
+  pre .k{color:#93c5fd}
+  pre .s{color:#86efac}
+  pre .w{color:#fcd34d}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .pad{padding:22px 24px}
+  .grid{display:grid;gap:14px}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .kpi-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 0}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+  .kpi .v{font-size:24px;font-weight:850;letter-spacing:-.02em;color:#13284d;line-height:1.15}
+  .kpi .v small{font-size:12px;font-weight:650;color:var(--muted);letter-spacing:0}
+  .kpi .l{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .callout{border-radius:12px;padding:14px 18px;margin:14px 0;border:1px solid var(--line);background:var(--panel-2);font-size:13.5px}
+  .callout b{color:#1e293b}
+  .callout.note{border-left:4px solid var(--accent);background:var(--accent-soft)}
+  .callout.warn{border-left:4px solid var(--orange);background:var(--orange-soft)}
+  .callout.ok{border-left:4px solid var(--green);background:var(--green-soft)}
+  .callout.bad{border-left:4px solid var(--red);background:var(--red-soft)}
+  .callout .t{font-weight:800;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;display:block}
+  .callout.note .t{color:var(--accent-2)}
+  .callout.warn .t{color:var(--orange)}
+  .callout.ok .t{color:var(--green)}
+  .callout.bad .t{color:var(--red)}
+  table{width:100%;border-collapse:separate;border-spacing:0;margin:14px 0 6px;font-size:13px;background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow)}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  th{background:#f2f6fc;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;color:#51617a;font-weight:800;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover td{background:#fbfcff}
+  td code{white-space:normal}
+  .tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:800;letter-spacing:.02em;border:1px solid transparent;white-space:nowrap}
+  .tag.a{background:var(--accent-soft);color:var(--accent-2);border-color:#d7e2ff}
+  .tag.t{background:var(--teal-soft);color:var(--teal);border-color:#c8eee2}
+  .tag.w{background:var(--orange-soft);color:var(--orange);border-color:#f5dfb5}
+  .tag.r{background:var(--red-soft);color:var(--red);border-color:#f6cccc}
+  .tag.g{background:var(--green-soft);color:var(--green);border-color:#c7eed6}
+  .tag.n{background:#f1f4f9;color:#5b6a82;border-color:#e2e8f1}
+  .figure{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:18px 18px 12px;margin:18px 0}
+  .figure .cap{font-size:12px;color:var(--muted);padding:4px 6px 0;line-height:1.55}
+  .figure .cap b{color:#2b3852}
+  .figure .cap .no{color:var(--accent-2);font-weight:800;margin-right:6px}
+  svg{display:block;width:100%;height:auto}
+  .svg-text{font-family:"Noto Sans SC","Noto Sans CJK SC","Source Han Sans SC",system-ui,sans-serif}
+  .two-col{display:grid;grid-template-columns:1.05fr .95fr;gap:18px;align-items:start}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:3px 0}
+  .clean{list-style:none;padding-left:0}
+  .clean li{position:relative;padding-left:24px;margin:7px 0}
+  .clean li:before{content:"";position:absolute;left:4px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--accent)}
+  .steps{counter-reset:s;list-style:none;padding:0;margin:14px 0}
+  .steps>li{counter-increment:s;position:relative;padding:0 0 18px 46px;border-left:2px solid #e4e9f3;margin-left:15px}
+  .steps>li:last-child{border-left-color:transparent;padding-bottom:0}
+  .steps>li:before{content:counter(s);position:absolute;left:-16px;top:-2px;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(37,99,235,.22)}
+  .steps>li .h{font-weight:800;color:#1e2a49}
+  .steps>li .d{color:var(--muted);font-size:13.5px}
+  .flow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0;align-items:stretch;margin:16px 0}
+  .flow .node{border:1px solid var(--line);background:var(--panel);padding:12px 10px;border-radius:10px;box-shadow:var(--shadow);min-width:0}
+  .flow .node .t{font-weight:800;font-size:12.5px;color:#1f2b49;line-height:1.35}
+  .flow .node .a{font-family:var(--mono);font-size:10.5px;color:var(--accent-2);margin-top:5px;line-height:1.35;word-break:break-word}
+  .flow .node .f{font-size:10.5px;color:var(--muted);margin-top:5px;line-height:1.35}
+  .flow .arrow{display:flex;align-items:center;justify-content:center;color:#a8b3c7;font-size:20px;font-weight:700;min-width:18px}
+  .compare{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+  .compare .box{border:1px solid var(--line);border-radius:12px;padding:14px 15px;background:var(--panel);box-shadow:var(--shadow)}
+  .compare .box h4{margin:0 0 4px;font-size:13px}
+  .compare .box p{margin:4px 0;font-size:12.5px;color:var(--muted)}
+  .compare .box .big{font-family:var(--mono);font-size:11px;color:var(--accent-2);margin-top:8px}
+  .pill-row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .pill{padding:2px 8px;border-radius:999px;background:#f1f4f9;border:1px solid #e2e8f1;font-size:11px;color:#51617a}
+  .mini{font-size:11.5px;color:var(--muted)}
+  .filetree{font-family:var(--mono);font-size:12px;line-height:1.62;background:#0e1729;color:#c7d2e5;border-radius:12px;padding:18px 20px;overflow:auto;border:1px solid #1d2c49}
+  .filetree .d{color:#93c5fd}
+  .filetree .f{color:#c7d2e5}
+  .filetree .x{color:#fcd34d}
+  .filetree .g{color:#6f7f99}
+  .checklist{list-style:none;padding:0;margin:10px 0}
+  .checklist li{padding:5px 0 5px 28px;position:relative;font-size:13.5px;border-bottom:1px dashed #e8edf5}
+  .checklist li:last-child{border-bottom:0}
+  .checklist li:before{content:"✓";position:absolute;left:2px;top:4px;color:var(--green);font-weight:900}
+  .num{font-variant-numeric:tabular-nums}
+  .footer{margin-top:60px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+  .print-toc{display:none}
+  .toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+  .toc-grid ul{margin:0;padding-left:22px;list-style:none}
+  .toc-grid li{margin:4px 0;font-size:13.5px}
+  .toc-grid a{color:#33415c}
+  @media (max-width:1180px){
+    .layout{grid-template-columns:1fr}
+    nav.toc{display:none}
+    main{padding:24px 20px 80px}
+    .kpi-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .g4,.g3{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .two-col{grid-template-columns:1fr}
+    .flow{grid-template-columns:1fr;gap:6px}
+    .flow .arrow{transform:rotate(90deg);height:16px;min-width:0}
+  }
+  @media (max-width:680px){
+    .hero{padding:26px 20px}
+    .hero h1{font-size:26px}
+    .kpi-grid,.g2,.g3,.g4{grid-template-columns:1fr}
+    .compare{grid-template-columns:1fr}
+    th,td{padding:8px;font-size:12px}
+  }
+  @media print{
+    nav.toc{display:none}
+    .layout{display:block;max-width:none}
+    main{padding:0}
+    body{background:#fff;font-size:9.4pt;line-height:1.6}
+    .hero{box-shadow:none;padding:24px 26px 20px}
+    .card,.figure,table{box-shadow:none}
+    section{page-break-inside:auto}
+    .print-toc{display:block;page-break-before:always;page-break-after:always;break-before:page;break-after:page}
+    .grid,.compare,.flow{page-break-inside:avoid;break-inside:avoid}
+    #s10{page-break-before:always;break-before:page}
+    .figure,.callout{page-break-inside:avoid;break-inside:avoid}
+    table{page-break-inside:auto;break-inside:auto}
+    tr{page-break-inside:avoid;break-inside:avoid}
+    thead{display:table-header-group}
+    th{white-space:normal}
+    td,th{padding:5px 6px}
+    code{white-space:normal;overflow-wrap:break-word}
+    pre{white-space:pre-wrap;overflow-wrap:break-word;font-size:7.4pt;line-height:1.55;padding:10px 12px}
+    pre code{white-space:pre-wrap}
+    h2,h3,h4{page-break-after:avoid;break-after:avoid}
+    h2{display:block;font-size:15pt;line-height:1.3}
+    h2 .n{display:inline-block;width:22px;height:22px;line-height:22px;text-align:center;border-radius:6px;margin-right:8px;vertical-align:2px;font-size:10pt}
+    .hero h1{font-size:25pt}
+    .hero .subtitle{font-size:11.5pt}
+    .hero .abstract{font-size:9.2pt}
+    .small,.mini{font-size:8.2pt}
+    .chip{font-size:8pt}
+    a{color:inherit;text-decoration:none}
+  }
+  @page{
+    size:A4;
+    margin:15mm 12mm 17mm 12mm;
+    @top-right{content:"Show-Harness · Technical Report";font-size:7.5pt;color:#94a3b8}
+    @bottom-center{content:counter(page) " / " counter(pages);font-size:8pt;color:#64748b}
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <nav class="toc">
+    <div class="brand">Show-Harness <span>技术报告</span></div>
+    <div class="sub">Just a VLM Agent Can Play Robots<br>架构 · 动作空间 · 数据 · 训练 · 部署</div>
+    <ol>
+      <li><a href="#quick">5 分钟看懂</a></li>
+      <li><a href="#s1">1. 问题与定位</a></li>
+      <li><a href="#s2">2. 核心思想</a></li>
+      <li><a href="#s3">3. 总体架构</a></li>
+      <li><a href="#s4">4. 单步控制回路</a></li>
+      <li><a href="#s5">5. 动作词表与解释器</a></li>
+      <li><a href="#s6">6. 两种模式</a></li>
+      <li><a href="#s7">7. Harness 插件</a></li>
+      <li><a href="#s8">8. 本体与解释器</a></li>
+      <li><a href="#s9">9. GUMI 数据采集</a></li>
+      <li><a href="#s10">10. 训练流水线</a></li>
+      <li><a href="#s11">11. 部署与安全</a></li>
+      <li><a href="#s12">12. 精度、闭环与失效</a></li>
+      <li><a href="#s13">13. 延迟与调用频率</a></li>
+      <li><a href="#s14">14. 实验结果</a></li>
+      <li><a href="#s15">15. 局限与适用边界</a></li>
+      <li><a href="#s16">16. 代码索引与复现</a></li>
+      <li><a href="#s17">17. 术语与引用</a></li>
+    </ol>
+    <div class="pill">arXiv 2609.10522 · 2026</div>
+  </nav>
+
+  <main>
+
+    <header class="hero">
+      <div class="eyebrow">Technical Report · Embodied VLM Agent</div>
+      <h1>Show-Harness<br><span class="thin">让 VLM Agent 直接“玩”机器人</span></h1>
+      <div class="subtitle">一个动作词、一次小步、再看一眼：用离散语义动作 + 确定性解释器 + 闭环反馈，把通用 VLM 变成可落地的机器人策略。</div>
+      <div class="chips">
+        <span class="chip">Show Lab @ NUS</span>
+        <span class="chip">arXiv 2609.10522</span>
+        <span class="chip">Franka · AgileX Piper · SO-101 · RoboLab · LIBERO</span>
+        <span class="chip">Zero-shot + LoRA fine-tuned</span>
+        <span class="chip">报告日期 2026-11-26</span>
+      </div>
+      <div class="abstract">
+        <b>一句话：</b>Show-Harness 不让 VLM 直接回归关节角或米级坐标，而是让它每一步只回答一个<b>离散动作词</b>（如 <code>MV_FWD</code>、<code>GRASP</code>）；各本体的<b>解释器</b>把词确定性地展开成 2 cm 级运动，机器人自己的控制器完成关节级执行。执行后重新拍照，VLM 再选下一个词。由此，同一个动作词表可以驱动不同 VLM、不同机器人；零样本前沿模型可直接上手，小模型也可用 GUMI 示教做 LoRA 微调。
+      </div>
+    </header>
+
+    <section class="print-toc">
+      <h2><span class="n">目</span>目录</h2>
+      <div class="toc-grid">
+        <div>
+          <ul>
+            <li><a href="#quick">5 分钟看懂</a></li>
+            <li><a href="#s1">1. 问题与定位</a></li>
+            <li><a href="#s2">2. 核心思想</a></li>
+            <li><a href="#s3">3. 总体架构</a></li>
+            <li><a href="#s4">4. 单步控制回路</a></li>
+            <li><a href="#s5">5. 动作词表与解释器</a></li>
+            <li><a href="#s6">6. 两种模式</a></li>
+            <li><a href="#s7">7. Harness 插件</a></li>
+            <li><a href="#s8">8. 本体与解释器</a></li>
+            <li><a href="#s9">9. GUMI 数据采集</a></li>
+          </ul>
+        </div>
+        <div>
+          <ul>
+            <li><a href="#s10">10. 训练流水线</a></li>
+            <li><a href="#s11">11. 部署与安全</a></li>
+            <li><a href="#s12">12. 精度、闭环与失效</a></li>
+            <li><a href="#s13">13. 延迟与调用频率</a></li>
+            <li><a href="#s14">14. 实验结果</a></li>
+            <li><a href="#s15">15. 局限与适用边界</a></li>
+            <li><a href="#s16">16. 代码索引与复现</a></li>
+            <li><a href="#s17">17. 术语与引用</a></li>
+          </ul>
+        </div>
+      </div>
+      <p class="small muted">本报告以仓库 README、docs、代码与 SEAIC 2026 讲稿为依据；实验数字来自论文/讲稿，未在本地独立复现。</p>
+    </section>
+
+    <!-- ============================ QUICK ============================ -->
+    <section id="quick" class="anchor">
+      <h2><span class="n">导</span>5 分钟看懂</h2>
+      <p class="lead">如果只看一页，看这一页。Show-Harness 的核心不是“更大的 VLA”，而是“把 VLM 放进一个具身外壳（harness）里，让它用词而不是数字控制机器人”。</p>
+
+      <div class="callout note">
+        <span class="t">一个游戏就懂了</span>
+        闭上眼睛，把手指放到手机左边 12 厘米——很难。但如果你听到“往左一点、再左一点、停”，就容易得多：<b>走一小步，看一眼，再纠正</b>。Show-Harness 就是把这个过程工程化：VLM 每次只说一个词，机器人走一小步，然后重新拍照。
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><div class="v">2 <small>cm</small></div><div class="l">默认一个动作词的平移量；旋转约 0.15 rad</div></div>
+        <div class="kpi"><div class="v">1 <small>词 / 步</small></div><div class="l">VLM 每步只输出一个离散动作词，不回归关节角</div></div>
+        <div class="kpi"><div class="v">8–20 <small>s/步</small></div><div class="l">零样本前沿 VLM 的典型单步延迟（讲稿 Figure）</div></div>
+        <div class="kpi"><div class="v">10–33 <small>Hz</small></div><div class="l">微调小模型（Qwen/Gemma/InternVL）的单步频率</div></div>
+        <div class="kpi"><div class="v">89% / 86%</div><div class="l">10 个真机任务：零样本 / 2B 微调成功率</div></div>
+        <div class="kpi"><div class="v">&lt;2 <small>h</small></div><div class="l">2B 模型在 GUMI 数据上的 LoRA 训练时间量级</div></div>
+        <div class="kpi"><div class="v">164</div><div class="l">真机单臂示教 rollout（GUMI 采集）</div></div>
+        <div class="kpi"><div class="v">1 <small>个接口</small></div><div class="l">同一套动作词表 + 提示词，换本体只换解释器</div></div>
+      </div>
+
+      <h3>先记 5 个词</h3>
+      <table>
+        <thead><tr><th style="width:18%">词</th><th style="width:36%">是什么</th><th>在系统里做什么</th></tr></thead>
+        <tbody>
+          <tr><td><b>VLM</b></td><td>视觉语言模型：看图像、读任务，输出一个动作词。</td><td>零样本用 Gemini/GPT/Claude；微调用 Qwen3.5、Gemma4、InternVL 等小模型。</td></tr>
+          <tr><td><b>Action word</b></td><td>离散语义动作：<code>MV_FWD</code>、<code>GRASP</code>、<code>RELEASE</code>、<code>DONE</code> 等。</td><td>VLM 的全部输出空间；一个词 = 一个 2 cm 级小步。</td></tr>
+          <tr><td><b>Interpreter</b></td><td>本体特定的确定性程序：把词变成 Cartesian setpoint / 关节流。</td><td>负责 IK、限幅、Z floor、settle、平滑；不学习。</td></tr>
+          <tr><td><b>Harness</b></td><td>围绕 VLM 的感知/推理/执行外壳与插件。</td><td>多视角、本体感觉、子任务规划、动作分块、恢复等。</td></tr>
+          <tr><td><b>GUMI</b></td><td>浏览器里的 GUI Manipulation Interface。</td><td>每个动作词是一个按钮；人/Agent 点击即采集 <code>(观测, 动作)</code> 对。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>三个“不是”</h3>
+      <ul class="clean">
+        <li><b>不是让 VLM 直接输出关节角/坐标。</b>精确数值交给解释器和机器人控制器；VLM 只选词。</li>
+        <li><b>不是必须训练 VLA。</b>零样本模式直接用前沿 VLM；微调模式只训练一个小 VLM 的 LoRA。</li>
+        <li><b>不是开环脚本。</b>每执行一个词就重新拍照，形成“感知 → 推理 → 执行 → 再感知”的闭环。</li>
+      </ul>
+    </section>
+
+    <!-- ============================ 1 ============================ -->
+    <section id="s1" class="anchor">
+      <h2><span class="n">1</span>问题与定位：为什么“说词”比“报数”更容易</h2>
+      <p class="lead">机器人使用 VLM 通常有两条路：训练一个 VLA，或让 VLM 规划后调用现成技能/代码。两条路都有效，但各有代价：VLA 需要大量新示教；agent + tools 需要工程师预先搭好技能。Show-Harness 走第三条路：<b>VLM 直接“玩”机器人，但只玩离散动作词</b>。</p>
+
+      <div class="compare">
+        <div class="box">
+          <h4>VLA（π0.5 / GR00T / MolmoAct）</h4>
+          <p>在大量机器人示教上训练，输出连续动作，通常每秒多次。</p>
+          <div class="big">cost: new demos, data hungry</div>
+        </div>
+        <div class="box">
+          <h4>Agent + tools / code</h4>
+          <p>VLM 规划，调用“抓杯子”等现成技能，或写代码组合技能。</p>
+          <div class="big">cost: ready-made skills by engineers</div>
+        </div>
+        <div class="box">
+          <h4>Show-Harness</h4>
+          <p>VLM 每步选一个离散动作词；解释器把它变成运动。</p>
+          <div class="big">cost: coarse action space + interpreter</div>
+        </div>
+      </div>
+
+      <h3>直接让 VLM 报数，为什么不行？</h3>
+      <p>论文/讲稿给出了几个直观证据：让 Gemini 3.1 Pro 直接预测夹爪目标位置，规划看起来合理，但数值经常偏几厘米；Anthropic 的 “Claude plays robotics” 报告直接控制的成功率只有 0–5.5%；GPT-6 Astra 在“把积木放进碗里”这类容易任务上 19/20，但“插入拼图块”这类精细任务只有 2/20。</p>
+      <div class="callout warn">
+        <span class="t">核心洞察</span>
+        语言模型擅长“选一个有意义的方向/操作”，不擅长“给出毫米级数值”。Show-Harness 把数值精度从 VLM 手里拿走，交给确定性的解释器和机器人控制器；VLM 只负责语义决策。
+      </div>
+
+      <h3>为什么“词”能工作？</h3>
+      <p>词是离散、可命名、可被语言模型理解的；每个词对应一个稳定的物理效果。讲稿里的命名消融很说明问题：</p>
+      <table>
+        <thead><tr><th style="width:34%">动作表示</th><th>是否有规则说明</th><th>成功率</th></tr></thead>
+        <tbody>
+          <tr><td>语义名（<code>MV_LEFT</code> 等）</td><td>有规则</td><td><b>100%</b></td></tr>
+          <tr><td>语义名</td><td>无规则</td><td>90%</td></tr>
+          <tr><td>任意符号（A–F）</td><td>有规则</td><td>95%</td></tr>
+          <tr><td>任意符号</td><td>无规则</td><td><b>5%</b></td></tr>
+        </tbody>
+      </table>
+      <p class="small muted">结论来自讲稿的命名 × 约定消融：模型需要被告知“每个词是什么意思”；它不能仅靠试错发现映射。Show-Harness 的提示词、动作名和规则表就是这层“语义约定”。</p>
+    </section>
+
+    <!-- ============================ 2 ============================ -->
+    <section id="s2" class="anchor">
+      <h2><span class="n">2</span>核心思想：一个词、一个小步、再看一眼</h2>
+      <p class="lead">Show-Harness 把机器人控制抽象成三个量：<b>动作词</b>、<b>解释器</b>、<b>闭环观察</b>。</p>
+
+      <div class="grid g3">
+        <div class="card pad">
+          <h4 style="margin-top:0">① 一个词</h4>
+          <p class="small">VLM 每步只输出一个离散 token，例如 <code>MV_RIGHT</code>、<code>GRASP</code>。动作空间小、语义稳定，语言模型不需要回归连续数值。</p>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">② 一个小步</h4>
+          <p class="small">解释器把词映射成固定量级的运动：默认 2 cm 平移 / 0.15 rad 旋转。小步让每次决策的误差可控，也便于下一步纠正。</p>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">③ 再看一眼</h4>
+          <p class="small">执行后重新拍照，VLM 看到新状态再选下一个词。闭环把“选错一个词”变成“下一步可纠正”，而不是整条轨迹失败。</p>
+        </div>
+      </div>
+
+      <div class="callout note">
+        <span class="t">形式化</span>
+        设观测 <code>o_t</code>、任务 <code>g</code>、上下文 <code>h_t</code>；VLM 输出 <code>a_t = VLM(o_t, g, h_t)</code>，其中 <code>a_t</code> 属于离散动作词表。解释器 <code>I</code> 把 <code>(a_t, s_t)</code> 变成机器人运动，机器人控制器执行后得到 <code>o_{t+1}</code>。循环直到 <code>DONE</code> 或步数上限。
+      </div>
+
+      <h3>方向是“相机视角”的，不是“世界坐标”的</h3>
+      <p>动作词的方向跟随输入图像：<code>MV_LEFT</code> 是“在相机画面里往左”，不是“在世界系里往 -Y”。不同本体的相机安装方向不同，因此仓库提供 <code>ego</code> / <code>wrist_frame</code> 等提示词适配层；同一个词表仍然不变。这是“换机器人只换解释器/适配层”的关键。</p>
+    </section>
+
+    <!-- ============================ 3 ============================ -->
+    <section id="s3" class="anchor">
+      <h2><span class="n">3</span>总体架构：VLM + Harness + Interpreter + Robot</h2>
+      <p class="lead">Show-Harness 是一个四层系统。VLM 只负责“选词”；Harness 负责“让 VLM 看得更清楚、想得更稳”；解释器负责“把词变成精确运动”；机器人自己的控制器负责“关节级执行”。</p>
+
+      <div class="figure">
+        <svg viewBox="0 0 780 440" role="img" aria-label="Show-Harness 四层架构">
+          <defs>
+            <marker id="ar" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+            <marker id="arG" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f9d76"/></marker>
+            <marker id="arO" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+          </defs>
+
+          <!-- VLM -->
+          <rect x="10" y="120" width="150" height="210" rx="12" fill="#eef4ff" stroke="#bfd3ff" stroke-width="1.4"/>
+          <text x="85" y="148" text-anchor="middle" font-size="15" font-weight="800" fill="#1d4ed8" class="svg-text">VLM Agent</text>
+          <text x="85" y="172" text-anchor="middle" font-size="10.5" fill="#44557a" class="svg-text">frontier: Gemini / GPT / Claude</text>
+          <text x="85" y="188" text-anchor="middle" font-size="10.5" fill="#44557a" class="svg-text">fine-tuned: Qwen / Gemma / InternVL</text>
+          <text x="85" y="220" text-anchor="middle" font-size="11" fill="#33415c" class="svg-text">读：图像 + 任务 + notes</text>
+          <text x="85" y="240" text-anchor="middle" font-size="11" fill="#33415c" class="svg-text">答：一个动作词</text>
+          <text x="85" y="280" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">不输出关节角/坐标</text>
+
+          <!-- Harness -->
+          <rect x="195" y="40" width="350" height="360" rx="14" fill="#ffffff" stroke="#cfd9e8" stroke-width="1.4"/>
+          <text x="370" y="66" text-anchor="middle" font-size="15" font-weight="800" fill="#122033" class="svg-text">Embodied Harness</text>
+          <text x="370" y="84" text-anchor="middle" font-size="10.5" fill="#6b7a91" class="svg-text">model-agnostic · embodiment-agnostic · plugin-based</text>
+
+          <rect x="212" y="100" width="316" height="78" rx="10" fill="#eef4ff" stroke="#cfe0ff"/>
+          <text x="228" y="122" font-size="12.5" font-weight="800" fill="#1d4ed8" class="svg-text">Perceive 感知</text>
+          <text x="228" y="142" font-size="10.5" fill="#44557a" class="svg-text">多视角引导 · 本体感觉 · wrist marker</text>
+          <text x="228" y="160" font-size="10.5" fill="#44557a" class="svg-text">把“夹爪多高、哪只手、看哪”变成文字</text>
+
+          <rect x="212" y="190" width="316" height="104" rx="10" fill="#fff7ea" stroke="#f3ddb8"/>
+          <text x="228" y="212" font-size="12.5" font-weight="800" fill="#b45309" class="svg-text">Reason 推理</text>
+          <text x="228" y="232" font-size="10.5" fill="#6b532f" class="svg-text">子任务规划 · 情境规划 · 动作分块</text>
+          <text x="228" y="250" font-size="10.5" fill="#6b532f" class="svg-text">自适应步长 · 视觉提示（affordance）</text>
+          <text x="228" y="268" font-size="10.5" fill="#6b532f" class="svg-text">把“下一步做什么”变成可检查的阶段</text>
+
+          <rect x="212" y="306" width="316" height="76" rx="10" fill="#e9f8f1" stroke="#c8eee2"/>
+          <text x="228" y="328" font-size="12.5" font-weight="800" fill="#0f766e" class="svg-text">Act 执行</text>
+          <text x="228" y="348" font-size="10.5" fill="#3f5f57" class="svg-text">动作历史 · 失败恢复 · 自动释放</text>
+          <text x="228" y="366" font-size="10.5" fill="#3f5f57" class="svg-text">平滑 · 旋转 · DAGGER 人工接管</text>
+
+          <!-- Interpreter -->
+          <rect x="585" y="95" width="180" height="150" rx="12" fill="#f7f9fd" stroke="#cfd9e8" stroke-width="1.4"/>
+          <text x="675" y="120" text-anchor="middle" font-size="14" font-weight="800" fill="#122033" class="svg-text">Interpreter</text>
+          <text x="675" y="140" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">本体特定，确定性程序</text>
+          <text x="675" y="164" text-anchor="middle" font-size="10.5" fill="#33415c" class="svg-text">词 → Cartesian setpoint</text>
+          <text x="675" y="180" text-anchor="middle" font-size="10.5" fill="#33415c" class="svg-text">或 关节流</text>
+          <text x="675" y="204" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">IK · 限幅 · Z floor · settle</text>
+          <text x="675" y="220" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">不学习，不会“漂”</text>
+
+          <!-- Robot -->
+          <rect x="585" y="300" width="180" height="120" rx="12" fill="#f7f9fd" stroke="#cfd9e8" stroke-width="1.4"/>
+          <text x="675" y="326" text-anchor="middle" font-size="14" font-weight="800" fill="#122033" class="svg-text">Robot / Sim</text>
+          <text x="675" y="348" text-anchor="middle" font-size="10.5" fill="#44557a" class="svg-text">Franka · AgileX Piper</text>
+          <text x="675" y="364" text-anchor="middle" font-size="10.5" fill="#44557a" class="svg-text">SO-101 · RoboLab · LIBERO</text>
+          <text x="675" y="390" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">机器人自己的控制器</text>
+          <text x="675" y="406" text-anchor="middle" font-size="10.5" fill="#5a6b83" class="svg-text">做关节级伺服</text>
+
+          <!-- arrows -->
+          <line x1="162" y1="224" x2="192" y2="224" stroke="#2563eb" stroke-width="2.2" marker-end="url(#ar)"/>
+          <text x="177" y="212" text-anchor="middle" font-size="9.5" fill="#1d4ed8" class="svg-text">一个词</text>
+
+          <line x1="547" y1="170" x2="582" y2="170" stroke="#d97706" stroke-width="2.2" marker-end="url(#arO)"/>
+          <text x="564" y="158" text-anchor="middle" font-size="9.5" fill="#b45309" class="svg-text">MV_* / GRASP</text>
+
+          <line x1="675" y1="247" x2="675" y2="297" stroke="#0f9d76" stroke-width="2.2" marker-end="url(#arG)"/>
+          <text x="690" y="273" font-size="9.5" fill="#0f766e" class="svg-text">运动</text>
+
+          <!-- feedback -->
+          <path d="M 675 422 L 675 432 L 390 432 L 390 403" fill="none" stroke="#0f9d76" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arG)"/>
+          <text x="532" y="426" text-anchor="middle" font-size="9.5" fill="#0f766e" class="svg-text">每一步后：新图像 + 状态，回到感知</text>
+        </svg>
+        <div class="cap"><span class="no">图 1</span><b>Show-Harness 四层架构。</b>VLM 只输出离散动作词；Harness 通过感知/推理/执行插件帮助 VLM；解释器把词确定性地映射成本体运动；机器人控制器执行关节级伺服。换 VLM 或换机器人，接口不变。</div>
+      </div>
+
+      <h3>为什么叫 “Harness”？</h3>
+      <p>Harness 原意是“马具/安全带”：它不替代马，而是把马的力量约束到可驾驭的方向。这里同理：VLM 是“大脑”，但直接接机器人会“说得出、做不准”；Harness 用动作词表、提示词、插件、解释器和安全边界，把 VLM 的语义能力约束成可执行的机器人行为。</p>
+
+      <div class="grid g2">
+        <div class="card pad">
+          <h4 style="margin-top:0">Model-agnostic</h4>
+          <p class="small">同一套动作词和提示词，可接 Gemini、GPT、Claude 等前沿模型，也可接 Qwen3.5、Gemma4、InternVL 等开源小模型。VLM 只负责“选词”，不绑定具体本体。</p>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">Embodiment-agnostic</h4>
+          <p class="small">Franka、AgileX Piper、SO-101、RoboLab、LIBERO 共用动作词表；换本体只写新的 interpreter（以及必要的方向/相机适配），不改 prompt 和策略。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ 4 ============================ -->
+    <section id="s4" class="anchor">
+      <h2><span class="n">4</span>单步控制回路：感知 → 选词 → 执行 → 再感知</h2>
+      <p class="lead">Show-Harness 的控制回路非常短：看、选一个词、走一小步、再看。所有复杂行为来自这个循环的重复，而不是一次长程规划。</p>
+
+      <div class="figure">
+        <svg viewBox="0 0 780 270" role="img" aria-label="Show-Harness 单步闭环">
+          <defs>
+            <marker id="l1" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+            <marker id="l2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0f9d76"/></marker>
+          </defs>
+
+          <g class="svg-text">
+            <rect x="8" y="54" width="140" height="76" rx="10" fill="#eef4ff" stroke="#bfd3ff"/>
+            <text x="78" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="#1d4ed8">1. 观察</text>
+            <text x="78" y="100" text-anchor="middle" font-size="10" fill="#44557a">相机 + 本体状态</text>
+            <text x="78" y="116" text-anchor="middle" font-size="10" fill="#44557a">任务 + 历史</text>
+
+            <rect x="166" y="54" width="140" height="76" rx="10" fill="#fff7ea" stroke="#f3ddb8"/>
+            <text x="236" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="#b45309">2. 组 prompt</text>
+            <text x="236" y="100" text-anchor="middle" font-size="10" fill="#6b532f">任务/阶段/目标</text>
+            <text x="236" y="116" text-anchor="middle" font-size="10" fill="#6b532f">高度/接触/最近动作</text>
+
+            <rect x="324" y="54" width="140" height="76" rx="10" fill="#f7f9fd" stroke="#cfd9e8"/>
+            <text x="394" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="#122033">3. VLM 选词</text>
+            <text x="394" y="100" text-anchor="middle" font-size="10" fill="#44557a">MV_* / GRASP</text>
+            <text x="394" y="116" text-anchor="middle" font-size="10" fill="#44557a">RELEASE / DONE</text>
+
+            <rect x="482" y="54" width="140" height="76" rx="10" fill="#e9f8f1" stroke="#c8eee2"/>
+            <text x="552" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="#0f766e">4. 解释器</text>
+            <text x="552" y="100" text-anchor="middle" font-size="10" fill="#3f5f57">2 cm / 0.15 rad</text>
+            <text x="552" y="116" text-anchor="middle" font-size="10" fill="#3f5f57">IK · 限幅 · settle</text>
+
+            <rect x="640" y="54" width="132" height="76" rx="10" fill="#f7f9fd" stroke="#cfd9e8"/>
+            <text x="706" y="80" text-anchor="middle" font-size="13" font-weight="800" fill="#122033">5. 执行</text>
+            <text x="706" y="100" text-anchor="middle" font-size="10" fill="#44557a">机器人/仿真</text>
+            <text x="706" y="116" text-anchor="middle" font-size="10" fill="#44557a">关节级伺服</text>
+
+            <line x1="150" y1="92" x2="163" y2="92" stroke="#2563eb" stroke-width="2" marker-end="url(#l1)"/>
+            <line x1="308" y1="92" x2="321" y2="92" stroke="#2563eb" stroke-width="2" marker-end="url(#l1)"/>
+            <line x1="466" y1="92" x2="479" y2="92" stroke="#2563eb" stroke-width="2" marker-end="url(#l1)"/>
+            <line x1="624" y1="92" x2="637" y2="92" stroke="#0f9d76" stroke-width="2" marker-end="url(#l2)"/>
+
+            <path d="M 706 132 L 706 205 L 78 205 L 78 133" fill="none" stroke="#0f9d76" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#l2)"/>
+            <text x="392" y="222" text-anchor="middle" font-size="10.5" fill="#0f766e">执行后重新观察：新图像 + 新状态，回到 1</text>
+            <text x="392" y="244" text-anchor="middle" font-size="10" fill="#6b7a91">动作词只决定“下一步方向/操作”，不决定完整轨迹</text>
+          </g>
+        </svg>
+        <div class="cap"><span class="no">图 2</span><b>单步闭环。</b>一个词只对应一个小步；执行后立即重新观察。复杂任务由几十到几百次“看—选—走—看”组成，而不是一次长程动作序列。</div>
+      </div>
+
+      <h3>一次 step 里到底发生什么</h3>
+      <ol class="steps">
+        <li><div class="h">读观测</div><div class="d">从 RealSense/仿真相机取 agentview 与 wrist view；读关节/夹爪状态；构造当前任务、阶段、目标、最近动作等文本。</div></li>
+        <li><div class="h">组 prompt</div><div class="d">把任务、阶段（如 GRASP/LIFT/PLACE）、目标、夹爪高度、是否接触、最近 5 个 <code>MV_*</code>、可用动作词列表写进 prompt。插件按需追加“高度 6 cm”“目标在腕部视野”等提示。</div></li>
+        <li><div class="h">VLM 选词</div><div class="d">零样本用前沿 VLM，微调用小 VLM；输出一个动作词（部分模式还输出 reasoning）。不输出关节角、米级坐标或速度。</div></li>
+        <li><div class="h">解释器执行</div><div class="d">把词映射成本体动作：Cartesian setpoint 或关节流；做 IK、限幅、Z floor、settle、平滑；机器人控制器完成关节伺服。</div></li>
+        <li><div class="h">记录与反馈</div><div class="d">记录图像、token、执行结果、<code>t_obs_ms</code>/<code>t_decide_ms</code>/<code>t_exec_ms</code>；回到第 1 步。遇到 <code>DONE</code> 或步数上限结束。</div></li>
+      </ol>
+
+      <div class="callout note">
+        <span class="t">关键：不是“每下发一个关节动作就推理”</span>
+        VLM 在<b>决策层</b>，不在伺服层。一个词对应一段短运动（默认 2 cm），由解释器和机器人控制器在多个控制 tick 内完成；VLM 不需要以 1 kHz 或 50 Hz 的频率介入。
+      </div>
+    </section>
+
+    <!-- ============================ 5 ============================ -->
+    <section id="s5" class="anchor">
+      <h2><span class="n">5</span>动作词表与解释器：语义在 VLM，精度在解释器</h2>
+      <p class="lead">动作词表是 VLM 与机器人之间唯一的契约。词表稳定、语义清晰，VLM 才能“用语言思考”；解释器稳定、标定准确，机器人才能“做得准”。</p>
+
+      <h3>5.1 动作词表</h3>
+      <table>
+        <thead><tr><th style="width:22%">类别</th><th style="width:38%">词</th><th>默认物理含义</th></tr></thead>
+        <tbody>
+          <tr><td><b>平移</b></td><td><code>MV_FWD</code> / <code>MV_BACK</code> / <code>MV_LEFT</code> / <code>MV_RIGHT</code> / <code>MV_UP</code> / <code>MV_DOWN</code></td><td>沿当前参考视角的六个方向，移动约 2 cm。</td></tr>
+          <tr><td><b>旋转</b></td><td><code>ROTATE_CW</code> / <code>ROTATE_CCW</code></td><td>腕部视角的 yaw，约 0.15 rad；部分本体支持。</td></tr>
+          <tr><td><b>世界轴旋转</b></td><td><code>RT_ROLL_LEFT</code> / <code>RT_ROLL_RIGHT</code> / <code>RT_PITCH_FWD</code> / <code>RT_PITCH_BACK</code> / <code>RT_YAW_CW</code> / <code>RT_YAW_CCW</code></td><td>绕世界轴/工具轴的旋转；LIBERO 词表使用，部分 5-DoF 本体不支持全部。</td></tr>
+          <tr><td><b>夹爪</b></td><td><code>GRASP</code> / <code>RELEASE</code></td><td>闭合/张开夹爪；闭合命令不等于抓取成功，仍需视觉/宽度反馈。</td></tr>
+          <tr><td><b>终止</b></td><td><code>DONE</code></td><td>模型声明任务完成；真机上不冒充环境成功，只记录完成意图。</td></tr>
+          <tr><td><b>双臂等待</b></td><td><code>STILL</code></td><td>双臂模式中让一侧保持不动；单臂仅用于人工接管/DAGGER 的保持。</td></tr>
+        </tbody>
+      </table>
+
+      <p>词表的物理量级不是写死在 VLM 里，而是在各本体的 <code>configs/primitives_&lt;embodiment&gt;.yaml</code> 中定义。例如 Franka 默认 <code>step_m: 0.02</code>、<code>yaw_step_rad: 0.15</code>；细粒度任务可把 <code>step_m</code> 改成 1 cm，只换解释器参数，不重训模型。讲稿里 1 cm 步长使零样本从 60% 提到约 80%，微调 2B 从 40% 提到 65%。</p>
+
+      <h3>5.2 解释器做什么</h3>
+      <div class="grid g3">
+        <div class="card pad">
+          <h4 style="margin-top:0">坐标与 IK</h4>
+          <p class="small">把“左/前/上”变成机械臂基座/任务坐标系中的位移；Franka 用 Cartesian impedance；Piper 用 DLS IK + 50 Hz 关节流；SO-101 用关节目标 IK。</p>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">安全与收敛</h4>
+          <p class="small">Z floor（桌面高度下限）、工作空间限幅、关节限幅、setpoint settle（默认 4×0.05 s）、空抓检测、自动释放、控制器丢失自愈。</p>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">平滑与步长</h4>
+          <p class="small"><code>smooth</code> 做 min-jerk 插值；<code>variable_step</code> 远处 4–5 cm、近处 2 cm；<code>action_chunk</code> 远处一次规划最多 3 个 move，近处逐步看。</p>
+        </div>
+      </div>
+
+      <div class="callout ok">
+        <span class="t">精度分工</span>
+        VLM 负责“选对词”（语义精度）；解释器负责“把词做准”（度量精度）；机器人控制器负责“关节伺服”（执行精度）。三者解耦，所以换 VLM 不影响执行精度，换机器人只换解释器。
+      </div>
+
+      <h3>5.3 为什么要离散词，而不是连续数值？</h3>
+      <ul class="clean">
+        <li><b>语言模型擅长离散选择。</b>“往左/往右/抓/放”是自然语言里的类别；让模型回归 0.43 m 这类数值，容易偏几厘米。</li>
+        <li><b>词可以被人检查、被规则约束。</b>每个词有明确物理含义，prompt 里可以写“MV_LEFT 是往左 2 cm”，模型不需要自己发现映射。</li>
+        <li><b>误差可控、可恢复。</b>一个词只走 2 cm；选错了，下一步图像会暴露，闭环可以纠正。</li>
+        <li><b>跨本体复用。</b>词表不变，解释器变；同一套 prompt/策略可以驱动 Franka、Piper、SO-101、仿真。</li>
+      </ul>
+    </section>
+
+    <!-- ============================ 6 ============================ -->
+    <section id="s6" class="anchor">
+      <h2><span class="n">6</span>两种模式：零样本前沿 VLM vs 微调小模型</h2>
+      <p class="lead">同一套动作词表，可以有两种完全不同的“大脑”。</p>
+
+      <div class="grid g2">
+        <div class="card pad" style="border-left:5px solid #2563eb">
+          <h4 style="margin-top:0">Zero-shot：前沿 VLM 直接玩</h4>
+          <p class="small"><b>模型：</b>Gemini 3.1 Pro / GPT / Claude 等。<br><b>数据：</b>不需要机器人数据训练；需要标定、提示词、解释器。<br><b>优点：</b>零样本、换任务/换本体快；语义推理强。<br><b>缺点：</b>慢——讲稿给出 8–20 s/步；精度/稳定性受前沿模型影响。<br><b>结果：</b>10 个真机任务 89%；改背景/光照/视角仍 20/20。</p>
+        </div>
+        <div class="card pad" style="border-left:5px solid #0f9d76">
+          <h4 style="margin-top:0">Fine-tuned：小模型 LoRA</h4>
+          <p class="small"><b>模型：</b>Qwen3.5-0.8B/2B/4B/9B、InternVL3.5-2B、Gemma4-E4B。<br><b>数据：</b>GUMI 采集的 <code>(观测, 动作词)</code> 对，LoRA 微调。<br><b>优点：</b>快（讲稿 10–33 Hz）、本地部署、成本低；2B 训练不到 2 小时量级。<br><b>缺点：</b>需要采集数据；prompt/本体/相机必须匹配。<br><b>结果：</b>10 个真机任务 86%；2B 即可超过多数基线。</p>
+        </div>
+      </div>
+
+      <table>
+        <thead><tr><th style="width:22%">维度</th><th>Zero-shot</th><th>Fine-tuned</th></tr></thead>
+        <tbody>
+          <tr><td>是否需要机器人数据</td><td>不需要训练数据；需要标定与安全设置</td><td>需要 GUMI 示教数据</td></tr>
+          <tr><td>模型</td><td>Gemini / GPT / Claude 等前沿 VLM</td><td>Qwen3.5 / Gemma4 / InternVL3.5 + LoRA</td></tr>
+          <tr><td>单步延迟</td><td>约 8–20 s/步（讲稿）</td><td>约 10–33 Hz（讲稿）</td></tr>
+          <tr><td>部署</td><td>云 API 或本地服务</td><td>本地 vLLM，OpenAI-compatible</td></tr>
+          <tr><td>适用</td><td>快速验证、任务变化、语义推理</td><td>固定任务、追求速度/成本/稳定</td></tr>
+          <tr><td>主要风险</td><td>慢、API 成本、模型行为变化</td><td>prompt/相机/本体不匹配会静默掉点</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout note">
+        <span class="t">两种模式共享同一接口</span>
+        动作词表、prompt 结构、解释器、安全层完全一致；切换模式只换 VLM 后端和是否需要训练。这正是“model-agnostic”的含义。
+      </div>
+    </section>
+
+    <!-- ============================ 7 ============================ -->
+    <section id="s7" class="anchor">
+      <h2><span class="n">7</span>Harness 插件：让 VLM 看得更清、想得更稳、做得更稳</h2>
+      <p class="lead">插件挂在“感知 → 推理 → 执行”三个环节上，每个插件一个布尔开关；关闭后主循环与“不存在该插件”逐字节一致，因此可以做干净的消融。</p>
+
+      <table>
+        <thead><tr><th style="width:16%">环节</th><th style="width:22%">插件</th><th style="width:28%">做什么</th><th>典型作用</th></tr></thead>
+        <tbody>
+          <tr><td rowspan="4"><b>Perceive</b></td><td>Multi-View Guidance</td><td>前视找物体、腕部看夹爪与接触；多视角提示词。</td><td>去掉它，讲稿中成功率下降 38 点，是最大单插件影响。</td></tr>
+          <tr><td>Proprioception</td><td>把夹爪高度、接触、开合状态写成文字。</td><td>相机看不出高度/接触，文字补足；去掉降 28 点。</td></tr>
+          <tr><td>Wrist marker</td><td>在腕部图上标出目标/夹爪参考点。</td><td>帮助近距离对准。</td></tr>
+          <tr><td>Affordance / Visual Prompt</td><td>先在图上标出可抓点（如杯柄），再让模型瞄准。</td><td>杯柄任务从约 40% 提到 85%。</td></tr>
+
+          <tr><td rowspan="4"><b>Reason</b></td><td>Subtask Planning</td><td>把任务拆成 GRASP / LIFT / PLACE 等阶段，每阶段有可检查的完成条件。</td><td>去掉降 36 点；让长任务有结构。</td></tr>
+          <tr><td>Situated Planning</td><td>条件分支：先看再决定（如“哪个杯子下有积木”）。</td><td>思考型任务零样本 85%；π0.5 为 0%。</td></tr>
+          <tr><td>Action Chunking</td><td>目标很远时，一次 VLM 调用规划多个 move，机器人开环执行。</td><td>保持 96% 成功率，调用从 32 次降到 26 次。</td></tr>
+          <tr><td>Adaptive Step</td><td>远处 4–5 cm，近处 2 cm。</td><td>兼顾速度与精度；讲稿中 96% vs 82%/70%。</td></tr>
+
+          <tr><td rowspan="4"><b>Act</b></td><td>Action History</td><td>把最近 5 个 <code>MV_*</code> 写进 prompt，抑制来回振荡。</td><td>去掉降 20 点。</td></tr>
+          <tr><td>Failure Recovery</td><td>夹爪闭合但宽度为空 → 重开、回到抓取阶段。</td><td>去掉降 24 点；自动空抓恢复。</td></tr>
+          <tr><td>Auto Release</td><td>夹爪闭合后测得宽度低于空抓阈值 → 自动重开。</td><td>避免“夹着空气”继续走。</td></tr>
+          <tr><td>DAGGER / Smooth / Rotation</td><td>人工按键接管；min-jerk 平滑；腕部 yaw 补偿。</td><td>安全兜底与运动质量。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn">
+        <span class="t">插件不是“越多越好”</span>
+        每个插件都增加 prompt 长度、调用次数或工程复杂度。Show-Harness 的默认配置是任务相关的：零样本配置默认开 subgoal/proprio/recovery/variable_step/action_chunk/mem_text/smooth/dagger；微调配置只保留 auto_release/smooth/dagger，其余关闭。插件消融是仓库的一等公民。
+      </div>
+    </section>
+
+    <!-- ============================ 8 ============================ -->
+    <section id="s8" class="anchor">
+      <h2><span class="n">8</span>本体与解释器：换机器人只换“翻译层”</h2>
+      <p class="lead">动作词表是“语言”，解释器是“各本体的方言翻译”。同一句 <code>MV_RIGHT</code>，在 Franka 上是 Cartesian 阻抗目标，在 Piper 上是 DLS IK 后的关节流，在 SO-101 上是 5-DoF 关节目标。</p>
+
+      <table>
+        <thead><tr><th style="width:16%">本体</th><th style="width:18%">自由度/平台</th><th style="width:30%">解释器实现</th><th>关键点</th></tr></thead>
+        <tbody>
+          <tr><td><b>Franka Research 3</b></td><td>7-DoF 单臂</td><td><code>franka_atomic_controller.py</code>：Polymetis Cartesian impedance</td><td>绝对 setpoint、Z floor、控制器丢失自愈；默认 2 cm/步。</td></tr>
+          <tr><td><b>AgileX Piper</b></td><td>6-DoF，单/双臂</td><td><code>piper_atomic_controller.py</code>：DLS IK + 50 Hz 关节流</td><td>有界姿态、发散重同步、丢命令检测；双臂用 <code>STILL</code> 让一侧等待。</td></tr>
+          <tr><td><b>SO-101</b></td><td>5-DoF，Isaac Lab</td><td><code>so101_atomic_controller.py</code>：关节目标 IK</td><td>支持 pitch/yaw，<code>RT_ROLL_*</code> 在 5-DoF 上拒绝；用于 sim2real 研究。</td></tr>
+          <tr><td><b>RoboLab / Isaac Lab</b></td><td>7-DoF 仿真</td><td><code>robolab_atomic_controller.py</code>：7-D 相对差分 IK</td><td>每步 orientation hold；与真机共享动作词表。</td></tr>
+          <tr><td><b>LIBERO</b></td><td>仿真 benchmark</td><td>LIBERO 词表（含 <code>RT_*</code>）</td><td>用于评测与动作表示研究。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout note">
+        <span class="t">新增一个本体需要什么？</span>
+        实现一个 interpreter（把词映射成本体运动）、提供 <code>primitives_&lt;embodiment&gt;.yaml</code>（步长、轴符号、旋转）、接入相机/状态接口、标定 Z floor/起始位姿；动作词表、prompt、VLM 策略不需要改。讲稿中 Franka 48/50、AgileX 45/50 的跨本体结果，就是只换解释器的效果。
+      </div>
+    </section>
+
+    <!-- ============================ 9 ============================ -->
+    <section id="s9" class="anchor">
+      <h2><span class="n">9</span>GUMI：在浏览器里“玩”出训练数据</h2>
+      <p class="lead">Show-Harness 的动作空间是离散的，所以每个动作词都可以绑定到一个按键/按钮。人不需要遥操作硬件，打开浏览器就能示教；AI agent 也可以点击同一套按钮。</p>
+
+      <div class="figure">
+        <div class="flow" style="grid-template-columns:repeat(6,minmax(0,1fr))">
+          <div class="node"><div class="t">① 浏览器 UI</div><div class="a">GUMI</div><div class="f">每个动作词一个按钮/按键；前后相机 + 腕部相机</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="t">② 人 / Agent</div><div class="a">click / key / /api/step</div><div class="f">点击即执行一个原子动作</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="t">③ 记录</div><div class="a">(observation, action)</div><div class="f">执行前帧 + 动作词 + 夹爪命令</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="t">④ Rollout</div><div class="a">rollout_000/…</div><div class="f">每条轨迹按 step 存 JSONL + 图像</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="t">⑤ 转换</div><div class="a">rollouts_to_alpaca.py</div><div class="f">一步 → 一个 Alpaca 样本</div></div>
+          <div class="arrow">→</div>
+          <div class="node"><div class="t">⑥ LoRA</div><div class="a">LLaMA-Factory</div><div class="f">Qwen / Gemma / InternVL</div></div>
+        </div>
+        <div class="cap"><span class="no">图 3</span><b>GUMI 数据到 LoRA 的流水线。</b>采集与部署共享同一动作词表和同一帧-动作对齐约定；转换器把每个 step 渲染成与推理一致的 prompt，训练和部署的输入分布不漂移。</div>
+      </div>
+
+      <h3>为什么 GUMI 能采到“可训练”的数据？</h3>
+      <ul class="clean">
+        <li><b>动作空间离散：</b>每个词就是一个按钮，点击即产生一个明确的 token；不需要连续遥操作。</li>
+        <li><b>对齐约定：</b>采集时先存“执行前帧”，再执行 token；记录的夹爪状态是命令值。部署时也是同一顺序，训练/推理逐帧对齐。</li>
+        <li><b>无需后处理：</b>每一步直接是 <code>(observation, action)</code> 对；转换器只负责套 prompt 模板，不重新标注。</li>
+        <li><b>人机同接口：</b>人用键盘/按钮，VLM operator 用 <code>/api/step</code>；DAGGER 接管也复用同一套按键，纠正数据同样可训练。</li>
+      </ul>
+
+      <div class="callout note">
+        <span class="t">规模</span>
+        论文/讲稿使用 164 条真机单臂 rollout，覆盖 10 个任务（5 个物体放到盘子/碗），其中 2 个物体在评测时是“未见过的”。另有 RoboLab/ManiSkill 仿真数据与 real2sim 数据用于 sim2real 研究。
+      </div>
+    </section>
+
+    <!-- ============================ 10 ============================ -->
+    <section id="s10" class="anchor">
+      <h2><span class="n">10</span>训练流水线：prompt 就是接口</h2>
+      <p class="lead">微调模式不是“拿 rollout 直接 SFT”，而是一条有严格契约的流水线：rollout → 统一 prompt → Alpaca 样本 → LoRA → vLLM 服务。任何一处不对齐，模型不会报错，只会静默掉点。</p>
+
+      <div class="grid g2">
+        <div class="card pad">
+          <h4 style="margin-top:0">数据与模型</h4>
+          <ul class="clean small">
+            <li>训练器：上游 LLaMA-Factory（固定 commit，源不改）。</li>
+            <li>模型族：Qwen3.5、InternVL3.5、Gemma4；LoRA。</li>
+            <li>发布适配器：Qwen3.5-0.8B/2B/4B/9B、InternVL3.5-2B、Gemma4-E4B；另有 Qwen3.5-2B-sim。</li>
+            <li>2B 模型训练量级：不到 2 小时（讲稿）/ 几个 H200 GPU 小时（README）。</li>
+          </ul>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">必须一致的契约</h4>
+          <ul class="clean small">
+            <li><b>Prompt 版本：</b><code>v3</code> 单臂统一；<code>v4</code> 按本体拆分 + 双臂方案。训练/部署必须同版本。</li>
+            <li><b>最近动作：</b>prompt 列最近 5 个 <code>MV_*</code>，新→旧；<code>GRASP/RELEASE</code> 不计入。</li>
+            <li><b>No-think：</b>微调动作策略关闭 thinking，temperature 0，输出裸 token。</li>
+            <li><b>Token swap：</b>Piper 上与 Franka 混训的适配器需要 <code>MV_FWD/MV_BACK</code> 在执行边界交换。</li>
+            <li><b>Chat template：</b>必须用训练时对齐的 jinja；基座自带模板会静默改变输入。</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>从 rollout 到可服务适配器</h3>
+      <pre><code><span class="c"># 1) 采集 / 下载数据</span>
+bash train/scripts/download_dataset.sh
+<span class="c"># 或把自己的 rollouts 转成训练集</span>
+SRC=$PWD/rollouts/my_env/my_task NAME=my_data \
+  bash train/scripts/prepare_dataset.sh
+
+<span class="c"># 2) 复制一个 LoRA 模板，填 &lt;FILL_ME&gt;</span>
+cp train/configs/qwen3_5_2b_lora.yaml train/configs/my_run.yaml
+
+<span class="c"># 3) 训练</span>
+CONFIG=train/configs/my_run.yaml GPU=1,3 bash train/scripts/train.sh
+
+<span class="c"># 4) 服务</span>
+MODEL=Qwen/Qwen3.5-2B FAMILY=qwen3_5 \
+  LORA=qwen3_5_2b_showharness_ft=/path/to/adapter \
+  bash scripts/serve_vlm.sh</code></pre>
+
+      <div class="callout warn">
+        <span class="t">“静默掉点”是这条流水线最大的工程风险</span>
+        prompt 版本、最近动作窗口、chat template、图像通道顺序、token swap、相机视角——任何一项不一致，模型不会报错，只会成功率下降。仓库的对策是：<b>每次运行保存实际 prompt/媒体</b>（<code>--prompt-log-every</code>）、<b>转换器与运行时共用模板</b>、<b>启动时校验 token swap 拼写</b>、<b>训练前抽样 200 条检查图像路径</b>。
+      </div>
+    </section>
+
+    <!-- ============================ 11 ============================ -->
+    <section id="s11" class="anchor">
+      <h2><span class="n">11</span>部署与安全：先预检、再标定、最后自主运行</h2>
+      <p class="lead">Show-Harness 的部署不是“跑一个脚本”，而是一套硬件/配置/安全预检流程。</p>
+
+      <div class="grid g2">
+        <div class="card pad">
+          <h4 style="margin-top:0">部署前</h4>
+          <ul class="clean small">
+            <li>复制 <code>configs/site/*.yaml.example</code>，填机器人地址、相机序列号。</li>
+            <li>复制 <code>configs/secrets.env.example</code>，填 VLM API key；或本地 vLLM。</li>
+            <li>标定 Z floor、起始位姿、工作空间；内置数值只是作者桌面的。</li>
+            <li>运行 <code>python scripts/check_setup.py --robot-config ...</code>，会真实调用一次 VLM、检查机器人与相机。</li>
+            <li>确认 e-stop 可触及；GUMI 按钮界面只是采集/接管，不是安全系统。</li>
+          </ul>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">运行入口</h4>
+          <ul class="clean small">
+            <li>零样本单臂：<code>scripts/run_real.py</code></li>
+            <li>零样本双臂：<code>scripts/run_real_dual.py</code></li>
+            <li>微调单臂：<code>scripts/run_real_mvtoken.py --version v3</code></li>
+            <li>微调双臂：<code>scripts/run_real_dual_mvtoken.py --version v4 --once/--twice/--chain</code></li>
+            <li>仿真：<code>scripts/run_robolab_mvtoken.py</code> 等</li>
+            <li>无硬件 dry-run：<code>--mock-robot --mock-cameras --no-show</code></li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>安全边界</h3>
+      <table>
+        <thead><tr><th style="width:26%">机制</th><th>作用</th></tr></thead>
+        <tbody>
+          <tr><td><b>Z floor</b></td><td>末端不能低于标定桌面高度；向下的命令被拒绝，防止压桌。</td></tr>
+          <tr><td><b>工作空间/关节限幅</b></td><td>解释器对 setpoint 和关节增量做上限；异常命令不会直接放大。</td></tr>
+          <tr><td><b>Settle / 平滑</b></td><td>每个 setpoint 重发几次并做 min-jerk 插值，避免冲击和抖动。</td></tr>
+          <tr><td><b>空抓检测 / Auto release</b></td><td>夹爪闭合但宽度为空 → 自动重开，避免“夹着空气”继续。</td></tr>
+          <tr><td><b>DAGGER 人工接管</b></td><td>人按键可抢占在途 VLM 决策；接管动作被记录，可用于后续训练。</td></tr>
+          <tr><td><b>E-stop</b></td><td>硬件急停；软件不能替代。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout bad">
+        <span class="t">不要误解“零样本”</span>
+        零样本是“不需要机器人数据训练”，不是“不需要标定/安全设置”。Z floor、起始位姿、相机序列号、轴符号都必须按现场标定；否则模型再对，机器人也可能撞桌。
+      </div>
+    </section>
+
+    <!-- ============================ 12 ============================ -->
+    <section id="s12" class="anchor">
+      <h2><span class="n">12</span>精度、闭环与失效：没有“保证”，只有分层工程</h2>
+      <p class="lead">Show-Harness 不保证 VLM 每次都选对词；它保证的是：选错一个词，系统能在下一步发现并纠正；执行层的度量精度由解释器保证。</p>
+
+      <h3>12.1 精度从哪来？</h3>
+      <table>
+        <thead><tr><th style="width:22%">层</th><th style="width:30%">谁负责</th><th>精度来源</th></tr></thead>
+        <tbody>
+          <tr><td><b>语义决策</b></td><td>VLM</td><td>多视角图像、任务/阶段、本体感觉、动作历史、affordance、闭环反馈。</td></tr>
+          <tr><td><b>动作解释</b></td><td>Interpreter</td><td>标定步长/轴符号、IK、限幅、Z floor、settle、smooth、variable step。</td></tr>
+          <tr><td><b>关节执行</b></td><td>机器人控制器</td><td>Polymetis 阻抗 / DLS IK + 关节流 / 厂商伺服。</td></tr>
+          <tr><td><b>错误恢复</b></td><td>Harness + 人</td><td>每步重看、空抓检测、自动释放、DAGGER 接管、e-stop。</td></tr>
+        </tbody>
+      </table>
+
+      <p>仓库在 SO-101 仿真上记录过执行层精度：一个 20 mm 的平移 token 实测 19.80–20.12 mm，off-axis 最大 0.76 mm，overshoot 0.65 mm。这是<b>解释器/控制器</b>的精度，不是 VLM 决策精度；真机精度取决于现场标定与机器人状态。</p>
+
+      <h3>12.2 闭环能纠正什么？</h3>
+      <ul class="clean">
+        <li><b>选错方向：</b>下一步图像显示物体不在预期位置，VLM 改选另一个方向。</li>
+        <li><b>抓空：</b>夹爪闭合但宽度为空 → auto release / recovery 重开，回到抓取阶段。</li>
+        <li><b>目标偏移：</b>腕部视角 + affordance 标记让下一词对准；adaptve step 近处变细。</li>
+        <li><b>模型输出异常：</b>解析失败时 mvtoken runner 回退到 <code>MV_DOWN</code>（Z floor 保护桌面），而不是崩溃。</li>
+      </ul>
+
+      <div class="callout warn">
+        <span class="t">闭环不能纠正什么？</span>
+        不能纠正“连续的语义错误”（模型一直选错目标）、不能纠正“相机/标定错误”、不能替代 e-stop。零样本模式尤其可能“看起来合理但方向错”；细粒度任务需要更小步长、affordance、situated planning，或微调。
+      </div>
+    </section>
+
+    <!-- ============================ 13 ============================ -->
+    <section id="s13" class="anchor">
+      <h2><span class="n">13</span>延迟与调用频率：一个词一次 VLM，不是每个关节 tick</h2>
+      <p class="lead">Show-Harness 的 VLM 在决策层，不在伺服层。默认每个 2 cm 动作词调用一次 VLM；action chunking / adaptive step 可以减少调用。</p>
+
+      <table>
+        <thead><tr><th style="width:26%">模式/机制</th><th style="width:30%">调用频率</th><th>典型延迟/效果</th></tr></thead>
+        <tbody>
+          <tr><td>零样本前沿 VLM</td><td>每个动作词一次（2 cm）</td><td>约 8–20 s/步（讲稿）；机器人等待。</td></tr>
+          <tr><td>微调小模型</td><td>每个动作词一次（2 cm）</td><td>约 10–33 Hz（讲稿）；本地 vLLM。</td></tr>
+          <tr><td>Action Chunking</td><td>远处一次调用规划最多 3 个 move</td><td>保持 96%，调用 32 → 26 次。</td></tr>
+          <tr><td>Adaptive Step</td><td>远处 4–5 cm，近处 2 cm</td><td>减少远处调用；近处保精度。</td></tr>
+          <tr><td>解释器执行</td><td>每个词约 0.2 s settle（4×0.05 s）</td><td>实际运动取决于机器人控制器。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout note">
+        <span class="t">和 ESI 的调用频率对比</span>
+        ESI 是“VLA 出 50 步动作块 → 执行 1–15 步 → GPT 审一次”，GPT 调用按 <b>chunk</b> 计；Show-Harness 是“VLM 出一个 2 cm 语义词 → 解释器执行 → 再看”，VLM 调用按 <b>语义原子</b> 计。两者都不是每个关节 tick 调模型；谁的总调用更多，取决于每个决策单元覆盖多少运动，而不是“有没有调 GPT”。
+      </div>
+
+      <h3>为什么零样本慢，微调快？</h3>
+      <ul class="clean">
+        <li><b>零样本：</b>前沿模型是云端大模型，单次调用秒级；8–20 s/步意味着一个 100 步任务要十几分钟到半小时。</li>
+        <li><b>微调：</b>2B 小模型本地 vLLM，单次几十毫秒；10–33 Hz 意味着每秒可决策 10–33 个词，实际受解释器运动时间限制。</li>
+        <li><b>Chunking：</b>远处一次规划多个 move，减少 VLM 调用；近处仍逐步看，保证接触精度。</li>
+      </ul>
+    </section>
+
+    <!-- ============================ 14 ============================ -->
+    <section id="s14" class="anchor">
+      <h2><span class="n">14</span>实验结果：词表 + Harness 的效果</h2>
+      <p class="lead">以下数字来自论文/SEAIC 2026 讲稿，用于说明架构趋势；未在本报告环境中独立复现，具体硬件、数据、prompt 与配置会影响结果。</p>
+
+      <table>
+        <thead><tr><th style="width:34%">设置</th><th>结果</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td><b>10 个真机任务</b></td><td>零样本 <b>89%</b>；微调 2B <b>86%</b>；最佳其他方法 57%</td><td>5 个物体放到盘子/碗；2 个未见物体。</td></tr>
+          <tr><td><b>改变场景</b></td><td>零样本 20/20；微调 18–19/20；π0.5 9–11/20</td><td>背景、光照、视角、干扰物。</td></tr>
+          <tr><td><b>跨机器人</b></td><td>Franka 48/50；AgileX 45/50</td><td>同一 VLM + 词表，只换解释器。</td></tr>
+          <tr><td><b>双臂传递</b></td><td>一个 agent 70%；两个独立 agent 30%</td><td>一个 VLM 同时决定双臂，用 <code>STILL</code> 让一侧等待。</td></tr>
+          <tr><td><b>Sim2Real</b></td><td>仅仿真训练 230 runs：真机 13/20；π0.5 / GROOT 0/20</td><td>2 cm 词在仿真/真机同尺度，利于迁移。</td></tr>
+          <tr><td><b>更细动作（1 cm）</b></td><td>零样本 80%；微调 65%；π0.5 15% → 60%（需额外示教）</td><td>只改解释器步长，不重训。</td></tr>
+          <tr><td><b>Think-then-act</b></td><td>零样本 + situated planning 85%；π0.5 0%；小模型 10% 单独 / 70% + Gemini plan</td><td>找杯子下的积木、拼 SHOW 等条件任务。</td></tr>
+          <tr><td><b>命名消融</b></td><td>语义名+规则 100%；名 90%；符号+规则 95%；符号无规则 5%</td><td>模型需要被告知词义，不能靠试错发现。</td></tr>
+          <tr><td><b>插件消融</b></td><td>多视角 −38；子任务 −36；本体感觉 −28；恢复 −24；动作历史 −20</td><td>去掉单个插件的成功率下降点数。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="callout warn">
+        <span class="t">怎么读这些数字</span>
+        零样本 89% 与微调 86% 是不同模式的结果：零样本语义强但慢；微调快但依赖示教/prompt/本体。不要把“零样本”理解为“无需标定/无需工程”；也不要把“微调 2B”理解为“只能做简单任务”——1 cm 步长、affordance、situated planning 都能扩展能力。
+      </div>
+    </section>
+
+    <!-- ============================ 15 ============================ -->
+    <section id="s15" class="anchor">
+      <h2><span class="n">15</span>局限与适用边界</h2>
+      <div class="grid g2">
+        <div class="card pad">
+          <h4 style="margin-top:0">能力边界</h4>
+          <ul class="clean small">
+            <li><b>离散动作空间是粗粒度的：</b>默认 2 cm/0.15 rad；高精度任务需要 1 cm、affordance、更多步数。</li>
+            <li><b>主要面向桌面操作：</b>抓取、放置、推、简单装配；不是高动态、全身、接触丰富任务。</li>
+            <li><b>无力控/触觉闭环：</b>依赖视觉、夹爪宽度与阻抗控制；精细插入仍难。</li>
+            <li><b>5-DoF 限制：</b>SO-101 不能实现全部世界轴旋转，部分 token 会被拒绝。</li>
+          </ul>
+        </div>
+        <div class="card pad">
+          <h4 style="margin-top:0">工程边界</h4>
+          <ul class="clean small">
+            <li><b>零样本慢：</b>8–20 s/步；不适合要求快速反应的场景。</li>
+            <li><b>微调依赖契约：</b>prompt 版本、相机、本体、token swap 不一致会静默掉点。</li>
+            <li><b>需要标定：</b>Z floor、起始位姿、轴符号、相机序列号；换场地要重标。</li>
+            <li><b>无形式化保证：</b>VLM 会选错；靠闭环/恢复/人工接管，不靠定理。</li>
+            <li><b>安全：</b>软件限幅不能替代 e-stop；人必须能随时急停。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="callout note">
+        <span class="t">适用判断</span>
+        如果你的任务可以拆成“走一小步、看一眼、再走一小步”的桌面操作，且能接受 2 cm 级动作粒度，Show-Harness 是很合适的快速落地路径；如果你需要高频连续控制、毫米级插入或力控，VLA/专用控制器仍然更合适，或者需要把 Show-Harness 的步长/解释器做得更细。
+      </div>
+    </section>
+
+    <!-- ============================ 16 ============================ -->
+    <section id="s16" class="anchor">
+      <h2><span class="n">16</span>代码索引与复现清单</h2>
+      <p class="lead">按“想改什么”组织，而不是按目录树。</p>
+
+      <table>
+        <thead><tr><th style="width:28%">你关心的问题</th><th style="width:36%">代码/文档</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>动作词表</td><td><code>core/action_units.py</code></td><td>所有 token 的唯一来源；prompt/runner/interpreter 共用。</td></tr>
+          <tr><td>零样本控制回路</td><td><code>core/runners/real.py</code><br><code>core/runners/dual.py</code></td><td>plan → per-step decide → execute → observe；action_chunk 开环队列。</td></tr>
+          <tr><td>微调控制回路</td><td><code>core/runners/mvtoken.py</code><br><code>core/runners/dual_mvtoken.py</code></td><td>无 planner/stage；每步一个 token；记录 <code>t_decide_ms</code>/<code>t_exec_ms</code>。</td></tr>
+          <tr><td>Prompt / 角色</td><td><code>prompts/</code><br><code>core/prompting/</code></td><td><code>v3</code> 统一单臂；<code>v4</code> 分本体 + 双臂。</td></tr>
+          <tr><td>解释器</td><td><code>interpreters/</code></td><td>Franka/Piper/SO-101/RoboLab；基类 <code>real_atomic_controller.py</code>。</td></tr>
+          <tr><td>插件</td><td><code>plugins/</code></td><td>每个目录一个插件；配置里一个布尔开关。</td></tr>
+          <tr><td>配置</td><td><code>configs/robot_*.yaml</code><br><code>configs/primitives_*.yaml</code></td><td>零样本/微调、步长/轴符号、插件、VLM 后端。</td></tr>
+          <tr><td>GUMI 采集</td><td><code>gumi/</code></td><td>浏览器 UI、<code>/api/step</code>、双臂、VLM operator。</td></tr>
+          <tr><td>训练</td><td><code>train/</code></td><td>数据转换、LLaMA-Factory LoRA、注册/训练脚本。</td></tr>
+          <tr><td>服务</td><td><code>scripts/serve_vlm.sh</code></td><td>vLLM + LoRA + 对齐 chat template。</td></tr>
+          <tr><td>预检/标定</td><td><code>scripts/check_setup.py</code><br><code>scripts/franka/</code>、<code>scripts/piper/</code></td><td>VLM/机器人/相机/Z floor/起始位姿。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>复现清单</h3>
+      <ul class="checklist">
+        <li>装 <code>base</code> 环境；需要本地 VLM 时再装 <code>serve</code> 环境。</li>
+        <li>填 <code>configs/site/*.yaml</code> 与 <code>configs/secrets.env</code>；标定 Z floor/起始位姿。</li>
+        <li>运行 <code>check_setup.py</code>，确认 VLM、机器人、相机都响应。</li>
+        <li>先用 <code>--mock-robot --mock-cameras --max-steps 5 --no-show</code> 做 dry-run。</li>
+        <li>零样本：<code>python scripts/run_real.py --robot-config configs/robot_franka.yaml</code>。</li>
+        <li>微调：GUMI 采集 → <code>prepare_dataset.sh</code> → <code>train.sh</code> → <code>serve_vlm.sh</code> → <code>run_real_mvtoken.py --version v3</code>。</li>
+        <li>检查 <code>steps.jsonl</code> 的 <code>t_obs_ms</code>/<code>t_decide_ms</code>/<code>t_exec_ms</code>，以及 <code>controller_prompts/</code> 的实际输入。</li>
+      </ul>
+    </section>
+
+    <!-- ============================ 17 ============================ -->
+    <section id="s17" class="anchor">
+      <h2><span class="n">17</span>术语与引用</h2>
+      <table>
+        <thead><tr><th style="width:22%">术语</th><th>含义</th></tr></thead>
+        <tbody>
+          <tr><td><b>Action word / Semantic Action Unit</b></td><td>VLM 输出的离散语义动作，如 <code>MV_FWD</code>、<code>GRASP</code>。</td></tr>
+          <tr><td><b>Interpreter</b></td><td>把动作词确定性地映射成本体运动的程序；不学习。</td></tr>
+          <tr><td><b>Harness</b></td><td>围绕 VLM 的感知/推理/执行外壳与插件。</td></tr>
+          <tr><td><b>GUMI</b></td><td>GUI Manipulation Interface：浏览器遥操作/采集界面。</td></tr>
+          <tr><td><b>MVTOKEN</b></td><td>微调小模型每一步输出一个动作 token 的模式。</td></tr>
+          <tr><td><b>Zero-shot</b></td><td>不训练机器人数据，直接用前沿 VLM 控制。</td></tr>
+          <tr><td><b>Fine-tuned</b></td><td>在 GUMI 数据上对开源小 VLM 做 LoRA。</td></tr>
+          <tr><td><b>DAGGER</b></td><td>人在环接管：按键抢占在途 VLM 决策，纠正被记录。</td></tr>
+        </tbody>
+      </table>
+
+      <h3>引用</h3>
+      <pre><code>@article{chen2026show,
+  title   = {Show-Harness: Just a VLM Agent Can Play Robots},
+  author  = {Chen, Yanzhe and Bai, Zechen and Cao, Zhijun and Zeng, Wenzheng and
+             Lin, Kevin Qinghong and Lin, Yiqi and Liang, Guoqiang and
+             Ma, Kevin Yuchen and Huang, Qiming and Shou, Mike Zheng},
+  journal = {arXiv preprint arXiv:2609.10522},
+  year    = {2026}
+}</code></pre>
+      <p class="small muted">项目页/代码：<code>github.com/showlab/Show-Harness</code>；论文：arXiv 2609.10522；模型：<code>showlab/Show-Harness-VLMs</code>；数据：<code>showlab/Show-Harness-Data</code>。本报告基于仓库 README/docs/代码与 SEAIC 2026 讲稿整理；实验数字来自论文/讲稿，未独立复现。</p>
+
+      <div class="footer">
+        <b>Show-Harness 技术架构报告</b> · 2026-11-26<br>
+        本报告的实现细节以仓库代码为准；硬件、固件、相机与模型版本变化可能影响结果。所有路径与命令示例需按实际部署替换。
+      </div>
+    </section>
+
+  </main>
+</div>
+</body>
+</html>

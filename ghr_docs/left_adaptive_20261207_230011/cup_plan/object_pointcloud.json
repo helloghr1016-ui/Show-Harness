@@ -1,0 +1,22 @@
+{
+  "rgb": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/LinkerGrasp/examples/scenes/cup/rgb.png",
+  "depth": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/LinkerGrasp/examples/scenes/cup/depth.png",
+  "mask": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/object_mask.png",
+  "intrinsics": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/LinkerGrasp/examples/scenes/cup/intrinsics.txt",
+  "point_count_before_subsample": 120290,
+  "point_count": 20000,
+  "max_depth_m": 3.0,
+  "bounds_camera_m": {
+    "min": [
+      0.07796361297369003,
+      -0.32215362787246704,
+      0.5040000081062317
+    ],
+    "max": [
+      0.21929840743541718,
+      -0.06256255507469177,
+      0.8700000047683716
+    ]
+  },
+  "ply": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/object_pointcloud.ply"
+}

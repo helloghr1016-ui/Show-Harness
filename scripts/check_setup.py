@@ -59,10 +59,12 @@ def check_environment(r: Report) -> None:
         r.ok("python", f"{v.major}.{v.minor}.{v.micro}")
     else:
         r.fail("python", f"{v.major}.{v.minor} found, 3.10+ required")
+    # Franka-only transports/cameras (zerorpc, pyrealsense2) are checked in the
+    # franka identity branch so a linker/piper preflight does not fail on them.
     for mod, why in [
         ("numpy", "arrays"), ("cv2", "image ops"), ("scipy", "SO(3) math"),
         ("yaml", "configs"), ("PIL", "images"), ("requests", "VLM client"),
-        ("imageio", "videos"), ("zerorpc", "Franka transport"),
+        ("imageio", "videos"),
     ]:
         try:
             importlib.import_module(mod)
@@ -70,12 +72,6 @@ def check_environment(r: Report) -> None:
         except Exception as exc:  # noqa: BLE001
             r.fail(f"import {mod}", f"{exc} ({why})",
                    "pip install -r requirements/requirements.txt")
-    try:
-        importlib.import_module("pyrealsense2")
-        r.ok("import pyrealsense2")
-    except Exception:  # noqa: BLE001
-        r.warn("import pyrealsense2", "not installed (needed for real Franka cameras)",
-               "pip install -r requirements/requirements-real.txt")
 
 
 def check_config(r: Report, cfg_path: str):
@@ -98,6 +94,8 @@ def check_config(r: Report, cfg_path: str):
 
     if hardware == "piper":
         _check_piper_identity(r, cfg)
+    elif hardware == "linker":
+        _check_linker_identity(r, cfg)
     else:
         _check_franka_identity(r, cfg)
 
@@ -113,6 +111,18 @@ def check_config(r: Report, cfg_path: str):
 
 def _check_franka_identity(r: Report, cfg: dict) -> None:
     rb = cfg.get("robot", {}) or {}
+    try:
+        importlib.import_module("zerorpc")
+        r.ok("import zerorpc")
+    except Exception as exc:  # noqa: BLE001
+        r.fail("import zerorpc", f"{exc} (Franka transport)",
+               "pip install -r requirements/requirements.txt")
+    try:
+        importlib.import_module("pyrealsense2")
+        r.ok("import pyrealsense2")
+    except Exception:  # noqa: BLE001
+        r.warn("import pyrealsense2", "not installed (needed for real Franka cameras)",
+               "pip install -r requirements/requirements-real.txt")
     if rb.get("nuc_ip"):
         r.ok("robot.nuc_ip", str(rb["nuc_ip"]))
     else:
@@ -136,6 +146,133 @@ def _check_franka_identity(r: Report, cfg: dict) -> None:
             r.ok("z floor", f"{name} = {float(floor):.3f} m")
     else:
         r.warn("z floor", "disabled — not recommended on hardware")
+
+
+def _check_linker_identity(r: Report, cfg: dict) -> None:
+    lk = cfg.get("linker", {}) or {}
+    preset = Path(str(lk.get("preset_path") or "")).expanduser()
+    if lk.get("preset_path") and preset.is_file():
+        r.ok("linker.preset_path", str(preset))
+        station = Path(lk.get("station_dir") or preset.parent)
+        for side in ("left", "right"):
+            pose = station / f"{side}_initial_pose.json"
+            if pose.is_file():
+                r.ok(f"{side} begin pose", str(pose))
+            else:
+                r.fail(f"{side} begin pose", f"{pose} not found",
+                       "record it with linker_lerobot's initial-pose tool")
+    else:
+        r.fail("linker.preset_path", f"{lk.get('preset_path')!r} not found",
+               "cp configs/site/linker.yaml.example configs/site/linker.yaml and fill it in")
+    from core.linker.hand_kinematics import (
+        HandKinematics,
+        floor_clearance_m,
+        hand_floor_entry,
+        hand_floor_ready,
+    )
+
+    try:
+        from core.piper.config import SIDES, arm_config
+        for side in SIDES:
+            floor = arm_config(cfg, side).get("z_floor_m")
+            if floor is not None and float(floor) > 0.0:
+                r.ok(f"{side} z floor", f"{float(floor):.3f} m")
+            elif hand_floor_ready(cfg, side):
+                r.ok(f"{side} z floor", "covered by the FK hand guard (hand.floor entry)")
+            else:
+                r.fail(f"{side} z floor", f"{floor!r} (not measured)",
+                       "calibrate the hand guard (hand.floor.<side>: urdf, mount, table_z_m via "
+                       f"scripts/linker/rig_check.py calibrate --side {side}) or set a measured "
+                       f"arms.{side}.z_floor_m in configs/site/linker.yaml")
+    except Exception as exc:  # noqa: BLE001
+        r.fail("arms calibration", str(exc), "see configs/site/linker.yaml.example")
+
+    # FK hand guard (lowest point of the dexterous hand, not a scalar TCP floor).
+    clearance = floor_clearance_m(cfg)
+    for side in ("left", "right"):
+        entry = hand_floor_entry(cfg, side)
+        if entry is None:
+            r.warn(f"{side} hand guard", "not configured (hand.floor.<side> is absent)",
+                   "a scalar z_floor_m does not follow the finger pose or the wrist "
+                   "orientation; add hand.floor.<side> (see configs/site/linker.yaml.example)")
+            continue
+        urdf = entry.get("urdf")
+        if not urdf:
+            r.fail(f"{side} hand guard", "hand.floor.<side>.urdf is not set")
+            continue
+        path = Path(str(urdf)).expanduser()
+        if not path.is_file():
+            r.fail(f"{side} hand urdf", f"{path} not found",
+                   "right: linker_lerobot ships third_party/primitive/data/urdf/o6/right/"
+                   "linkerhand_o6_right.urdf; left: supply the LinkerHand SDK model")
+            continue
+        table_z = entry.get("table_z_m")
+        if table_z is None:
+            r.fail(f"{side} hand table", "table_z_m is null (the guard is OFF for this hand)",
+                   f"scripts/linker/rig_check.py calibrate --side {side} --tokens HAND_OPEN,HAND_PINCH")
+            continue
+        try:
+            kinematics = HandKinematics(
+                path,
+                mount_xyz=entry.get("mount_xyz") or (0.0, 0.0, 0.0),
+                mount_rpy=entry.get("mount_rpy") or (0.0, 0.0, 0.0),
+            )
+            r.ok(
+                f"{side} hand guard",
+                f"{path.name}: table {float(table_z):.4f} m + {clearance * 1000:.1f} mm, "
+                f"{len(kinematics.geometry_links)} hand links",
+            )
+        except Exception as exc:  # noqa: BLE001
+            r.fail(f"{side} hand model", str(exc)[:200], "check the URDF and its mesh paths")
+
+    # Base -> torso/world alignment: the station's arm base z axes are not vertical, so
+    # Show-Harness aligns each arm to the driver URDF's world frame (z up).
+    from core.linker.linker_interface import world_joint_origin
+
+    linker_cfg = cfg.get("linker", {}) or {}
+    preset_path = Path(str(linker_cfg.get("preset_path") or "")).expanduser()
+    driver = preset_path.parent / "models" / "driver.urdf"
+    overrides = linker_cfg.get("base_frames") or {}
+    for side in ("left", "right"):
+        override = overrides.get(side) if isinstance(overrides, dict) else None
+        if isinstance(override, dict):
+            xyz_o, rpy_o = override.get("xyz"), override.get("rpy")
+            complete = False
+            if xyz_o is not None and rpy_o is not None:
+                try:
+                    complete = len(list(xyz_o)) == 3 and len(list(rpy_o)) == 3
+                except TypeError:
+                    complete = False
+            if complete:
+                r.ok(f"{side} base frame", "linker.base_frames override")
+                continue
+            r.warn(
+                f"{side} base frame",
+                "linker.base_frames.<side> needs BOTH xyz and rpy (three values each); "
+                "the rig ignores a partial override and uses the driver URDF instead",
+            )
+        xyz, rpy = world_joint_origin(driver, side)
+        if xyz is None:
+            r.fail(
+                f"{side} base frame",
+                f"no world -> {side} base joint in {driver}",
+                "the vertical axis would be unknown; add linker.base_frames.<side> "
+                "(see configs/site/linker.yaml.example)",
+            )
+        else:
+            r.ok(f"{side} base frame", f"{driver.name}: xyz {xyz} rpy {rpy}")
+    try:
+        from plugins.gesture import GesturePlugin
+        words = GesturePlugin.from_config(cfg).action_tokens()
+        r.ok("gestures", ", ".join(words) if words else "none configured")
+    except Exception as exc:  # noqa: BLE001
+        r.fail("gestures", str(exc), "fix the gestures: block of the robot config")
+    try:
+        importlib.import_module("linker_lerobot")
+        r.ok("import linker_lerobot")
+    except Exception as exc:  # noqa: BLE001
+        r.fail("import linker_lerobot", str(exc),
+               "activate the linker_lerobot environment (scripts/activate_linker.sh)")
 
 
 def _check_piper_identity(r: Report, cfg: dict) -> None:

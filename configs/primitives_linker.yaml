@@ -1,0 +1,34 @@
+# Atomic-motion primitives for the linker rig (two Rokae arms + LinkerHand O6 hands).
+#
+# Same schema as configs/primitives_piper.yaml. step_m / yaw_step_rad are the metric
+# distance / angle one MV_* / ROTATE_* step moves the TCP. The rig runs CARTESIAN: a
+# setpoint becomes joint targets through the on-board DLS IK (core/linker).
+step_m: 0.02
+yaw_step_rad: 0.15
+
+# ----- Token -> direction mapping ----------------------------------------------
+# Every MV_* is a direction in the station TORSO/WORLD frame: +X = forward away from
+# the robot, +Y = the robot's left, +Z = up. The rig aligns each arm's own base frame
+# (whose z is NOT vertical on this station: left base z = +world-y, right base z =
+# -world-y) to that frame using the driver URDF's world -> base joint, so these vectors
+# stay world directions on both arms. The head camera looks forward from the torso, so
+# MV_FWD (+X) is image-top in the front view. Verify on the arm with
+# scripts/linker/rig_check.py jog before the first rollout; a mirrored axis is fixed
+# here, or per arm under arms.<side>.atomic_primitives.
+atomic_primitives:
+  MV_FWD: [1.0, 0.0, 0.0]
+  MV_BACK: [-1.0, 0.0, 0.0]
+  MV_LEFT: [0.0, 1.0, 0.0]
+  MV_RIGHT: [0.0, -1.0, 0.0]
+  MV_UP: [0.0, 0.0, 1.0]
+  MV_DOWN: [0.0, 0.0, -1.0]
+  # Optional world-Z yaw through the TCP, viewed from above; offered when
+  # plugins.rotation is enabled. rotate_step_deg then sets the angle.
+  ROTATE_CW: -1.0
+  ROTATE_CCW: 1.0
+  # World-axis rotations through the TCP. With a downward-pointing hand these
+  # tilt the fingertips toward the named MV_* direction. Same rotate_step_deg.
+  RT_ROLL_LEFT: [1.0, 0.0, 0.0]
+  RT_ROLL_RIGHT: [-1.0, 0.0, 0.0]
+  RT_PITCH_FWD: [0.0, -1.0, 0.0]
+  RT_PITCH_BACK: [0.0, 1.0, 0.0]

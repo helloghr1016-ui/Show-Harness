@@ -55,6 +55,7 @@ REAL_CONFIGS = (
     "robot_franka_ft.yaml",
     "robot_piper.yaml",
     "robot_piper_ft.yaml",
+    "robot_linker.yaml",
 )
 SIM_CONFIGS = (
     "robot_robolab.yaml",

@@ -1,0 +1,35 @@
+{
+  "steps": 95,
+  "issues": {
+    "left.observed_pose.missing_or_invalid": 95,
+    "left.pre_pose.missing_or_invalid": 95,
+    "left.post_pose.missing_or_invalid": 95,
+    "right.observed_pose.missing_or_invalid": 95,
+    "right.pre_pose.missing_or_invalid": 95,
+    "right.post_pose.missing_or_invalid": 95,
+    "agentview.capture_time_unknown": 95,
+    "wrist_left.capture_time_unknown": 95,
+    "wrist_right.capture_time_unknown": 95,
+    "request_media_missing": 95
+  },
+  "actions": {
+    "left": {
+      "STILL": 95
+    },
+    "right": {
+      "MV_RIGHT": 5,
+      "MV_BACK": 38,
+      "MV_DOWN": 7,
+      "GRASP": 1,
+      "DONE": 2,
+      "MV_UP": 3,
+      "MV_LEFT": 22,
+      "MV_FWD": 5,
+      "ROTATE_CW": 2,
+      "ROTATE_CCW": 6,
+      "RT_PITCH_BACK": 4
+    }
+  },
+  "ready_for_hand_eye_calibration": false,
+  "note": "Pose/image fields alone do not supply calibration target correspondences, depth or synchronization."
+}

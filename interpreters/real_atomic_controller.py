@@ -14,6 +14,7 @@ source of truth for per-robot axis signs):
     MV_FWD / MV_BACK / MV_LEFT / MV_RIGHT / MV_UP / MV_DOWN -> translations
     ROTATE_CW / ROTATE_CCW -> yaw about base +Z
     GRASP -> close gripper   RELEASE -> open gripper   DONE -> terminate
+    HAND_* -> run the configured hand primitive (dexterous hands; plugins.gesture)
 
 Motion frame (``motion_frame``): ``"base"`` (default) executes MV_* directly as
 base-frame vectors. ``"wrist"`` rotates the horizontal component of every MV_* by the
@@ -51,7 +52,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation as R
 
 # The shared vocabulary: the SAME VLM tokens drive every embodiment.
-from core.action_units import MOVE_ATOMS, ROTATE_ATOMS, STOP_ATOM
+from core.action_units import MOVE_ATOMS, ROTATE_ATOMS, STOP_ATOM, is_gesture_token
 from core.action_units import (  # noqa: F401  (re-exported)
     DONE_ATOM,
     GRASP_ATOM,
@@ -100,7 +101,7 @@ class AtomicStepResult:
     """Per-command record, returned by :meth:`RealAtomicController.step`."""
 
     token: str
-    kind: str  # move | rotate | stop | gripper | done | unknown
+    kind: str  # move | rotate | stop | gripper | gesture | done | unknown
     intended_delta_m: np.ndarray = field(default_factory=lambda: np.zeros(3))
     intended_yaw_rad: float = 0.0
     pre_pose: Optional[np.ndarray] = None     # measured EEF pose before [x,y,z,qx,qy,qz,qw]
@@ -115,6 +116,12 @@ class AtomicStepResult:
     # no choice was made (fixed step, or not a translation). step_m is that magnitude.
     step_kind: str = ""
     step_m: float = 0.0
+    motion_blocked: bool = False  # refused or cancelled before completing the requested action
+    # Signed axis * angle in the world frame, for full-orientation actions.
+    intended_rotation_vector_rad: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    skill_closed: bool = False
+    skill_record: dict[str, Any] = field(default_factory=dict)
+    blocked_condition: str = ""  # "hand_open" is a skill prerequisite, not an IK failure
 
 
 class RealAtomicController:
@@ -161,6 +168,7 @@ class RealAtomicController:
         up_step_m: Optional[float] = None,
         smooth_plugin: Any = None,
         rotation_plugin: Any = None,
+        gesture_plugin: Any = None,
         motion_frame: str = "base",
         verbose: bool = True,
     ) -> None:
@@ -213,6 +221,10 @@ class RealAtomicController:
             ensure_controller: Optional recovery hook, run (then the command retried once)
                 when a setpoint command raises an error the subclass recognizes as
                 recoverable via :meth:`_is_recoverable_command_error`.
+            gesture_plugin: Optional :class:`plugins.gesture.GesturePlugin`. Its HAND_*
+                words run a hand primitive through ``robot.execute_gesture``; a closing
+                gesture leaves the hand "closed" like GRASP. None / disabled -> HAND_*
+                is an unknown token (hold).
             verbose: Print a one-line summary per command.
         """
         self.robot = robot
@@ -270,6 +282,7 @@ class RealAtomicController:
         # in the wrist frame (see step()). None / disabled -> yaw compensation is off and
         # ROTATE is never commanded, so motion is unchanged.
         self.rotation_plugin = rotation_plugin
+        self.gesture_plugin = gesture_plugin
         # Motion frame for MV_*: "base" (primitives vectors as-is) or "wrist" (rotated to
         # the gripper's current heading -- see the class docstring). The rotation plugin's
         # yaw compensation IS a partial wrist frame, so composing them would rotate
@@ -277,7 +290,11 @@ class RealAtomicController:
         self.motion_frame = str(motion_frame or "base").strip().lower()
         if self.motion_frame not in ("base", "wrist"):
             raise ValueError(f"motion_frame must be 'base' or 'wrist', got {motion_frame!r}")
-        if self.motion_frame == "wrist" and bool(getattr(rotation_plugin, "enabled", False)):
+        if (
+            self.motion_frame == "wrist"
+            and bool(getattr(rotation_plugin, "enabled", False))
+            and not bool(getattr(rotation_plugin, "world_frame", False))
+        ):
             raise ValueError(
                 "motion_frame='wrist' already executes MV_* in the gripper-heading frame; "
                 "the rotation plugin's yaw compensation would rotate wrist-judged moves "
@@ -406,6 +423,19 @@ class RealAtomicController:
     def clear_z_floor(self) -> None:
         """Remove the Z safety floor (allow unrestricted vertical motion)."""
         self.z_floor_m = None
+
+    def _active_z_floor(self) -> Optional[float]:
+        """Minimum Z the next setpoint may reach, in the robot's reported pose frame.
+
+        For Franka/Piper that is the arm base frame; the linker backend reports its
+        aligned torso/world frame (z up). Default: ``z_floor_m``.
+
+        Per-robot hook: subclasses override it to supply a pose-dependent floor. The
+        linker rig returns the hand's lowest-point floor for the commanded orientation
+        and the measured hand pose, so the scalar :attr:`z_floor_m` alone is never the
+        only limit there.
+        """
+        return self.z_floor_m
 
     def measured_gripper_width(self) -> float:
         """Current measured gripper jaw opening (meters), read live from the robot.
@@ -563,6 +593,13 @@ class RealAtomicController:
         if token == RELEASE_ATOM:
             self.end_stream()
             return self._apply_gripper(close=False, pre_pose=pre_pose, token=token)
+        if (
+            is_gesture_token(token)
+            and self.gesture_plugin is not None
+            and self.gesture_plugin.is_gesture(token)
+        ):
+            self.end_stream()  # the hand reshapes with the arm at rest
+            return self._apply_gesture(token, pre_pose=pre_pose)
 
         # Rotation plugin: return to neutral BEFORE lifting a held object. Rotation is only a
         # grasp-alignment move, so an MV_UP while the gripper is closed (holding) and still
@@ -656,13 +693,16 @@ class RealAtomicController:
         # Integrate into the setpoint. MV_* never tilts; only yaw changes.
         self._target_pos = self._target_pos + clamped_pos
         # Safety floor: never command the EEF below the locked height (captured
-        # with the gripper on the tabletop). Limits downward motion only.
+        # with the gripper on the tabletop). Limits downward motion only. The floor may
+        # be pose-dependent (linker: the hand's lowest point for this orientation and
+        # hand pose), so it is resolved per command through the hook.
         floor_note = ""
-        if self.z_floor_m is not None and self._target_pos[2] < self.z_floor_m:
-            blocked = float(self.z_floor_m - self._target_pos[2])
-            self._target_pos[2] = self.z_floor_m
+        floor = self._active_z_floor()
+        if floor is not None and self._target_pos[2] < floor:
+            blocked = float(floor - self._target_pos[2])
+            self._target_pos[2] = floor
             floor_note = (
-                f"z-floor: blocked {blocked:.4f}m of descent (floor={self.z_floor_m:.4f}m)"
+                f"z-floor: blocked {blocked:.4f}m of descent (floor={float(floor):.4f}m)"
             )
         self._target_euler = self._target_euler.copy()
         self._target_euler[2] += clamped_yaw  # yaw about base +Z
@@ -753,6 +793,33 @@ class RealAtomicController:
             token=token, kind="gripper", pre_pose=pre_pose, target_pose=self.target_pose,
             post_pose=post_pose, gripper_closed=self.gripper_closed,
             grasp_empty=grasp_empty, note=note,
+        )
+
+    def _apply_gesture(self, token: str, pre_pose: np.ndarray) -> AtomicStepResult:
+        """Run one configured hand primitive in place; the arm holds its setpoint.
+
+        Blocks until the backend reports the primitive finished (or timed out). A
+        closing gesture sets ``gripper_closed`` like GRASP, an opening one clears it like
+        RELEASE, so the runner's holding/empty bookkeeping still applies.
+        """
+        spec = self.gesture_plugin.spec(token)
+        execute = getattr(self.robot, "execute_gesture", None)
+        if execute is None:
+            raise RuntimeError(
+                f"{token}: this robot backend has no execute_gesture(); gesture words "
+                "need a dexterous-hand backend (e.g. hardware: linker)"
+            )
+        finished = bool(execute(spec.primitive, timeout_s=spec.timeout_s))
+        self.gripper_closed = bool(spec.closes)
+        post_pose = np.asarray(self.robot.get_ee_pose(), dtype=float)
+        note = f"gesture {spec.primitive}" + ("" if finished else " (timed out)")
+        if self.verbose:
+            state = "CLOSED" if spec.closes else "OPEN"
+            print(f"[{self.LOG_TAG}] {token:<9} hand -> {spec.primitive} ({state})"
+                  + ("" if finished else "  [timed out]"))
+        return AtomicStepResult(
+            token=token, kind="gesture", pre_pose=pre_pose, target_pose=self.target_pose,
+            post_pose=post_pose, gripper_closed=self.gripper_closed, note=note,
         )
 
     def hold(self) -> AtomicStepResult:

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Show-Harness dual-arm deployment: pure-vision closed-loop manipulation on BOTH Pipers.
+"""Show-Harness dual-arm deployment: pure-vision closed-loop manipulation on BOTH arms.
+
+Rigs: the dual AgileX Piper (``configs/robot_piper.yaml``) and the linker rig -- two
+Rokae arms with LinkerHand dexterous hands (``configs/robot_linker.yaml``). On the
+linker rig ``plugins.gesture`` adds the configured ``HAND_*`` gesture words to mode B.
 
 Dual counterpart of ``scripts/run_real.py`` (which drives ONE arm). The rig, config
 (``configs/robot_piper.yaml``, unified ``arms:`` block), cameras, controllers, and
@@ -17,8 +21,9 @@ dual-arm wiring. Two control modes:
     both tokens execute simultaneously (``core.runners.dual.DualEpisodeRunner``).
 
 Safety + interruption match the single-arm path: per-arm calibrated Z floors are
-required (``scripts/piper/capture_z_floor.sh --arm <side> --write``), and Ctrl+C
-compiles the video(s) and homes BOTH arms.
+required (``scripts/piper/capture_z_floor.sh --arm <side> --write``). Final cleanup
+skips automatic homing and hand opening after a failed or interrupted linker run;
+successful linker runs and Piper runs keep the existing final reset.
 
 Examples
 --------
@@ -49,8 +54,10 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import core.ui.console as console
-from interpreters.franka_atomic_controller import TABLE_CONTACT_Z_M
 from core.config import load_secrets_env, load_yaml
+from core.view_guidance import prepare_controller_prompt, resolve_view_guidance, validate_motion_conventions
+from core.linker.grasp_recovery import resolve_visual_grasp_config
+from core.linker.hug_crop import draw_hug_crop, hug_crop_polygon_raw
 from core.runners.dual import DualEpisodeRunner
 from core.record.episode_logger import EpisodeLogger
 from core.ui.live_view import LiveView
@@ -62,8 +69,10 @@ from core.v0_types import EpisodeResult, V0Config
 from core.launch import (
     arm_summary,
     auto_home_dual,
+    controller_table_height,
     dual_session_config,
-    fmt_z,
+    linker_dual_session_config,
+    make_gesture_plugin,
     make_home_arm,
     REAL_TASK_ID,
     build_config,
@@ -78,22 +87,25 @@ from core.launch import (
     run_variant,
 )
 from plugins.affordance import AffordancePlugin
+from plugins.adaptive_grasp import AdaptiveGraspPlugin
 from plugins.assembly import build_video_ref, install_dagger
 from plugins.config import PluginsConfig
-from plugins.ego import EgoPlugin
+from plugins.gesture import GesturePlugin
 from plugins.mem_text import MemTextPlugin
 from plugins.proprioception import ProprioceptionPlugin
 from plugins.recovery import RecoveryPlugin
 from plugins.subgoal import DualSubgoalPlanner, DualSubgoalPlannerAgent
 from plugins.view_select import ViewSelectPlugin
-from plugins.wrist_frame import WristFramePlugin
 from core.vlm.dual_roles import DualControllerAgent
 
 
 # Single-arm capabilities the unified (Mode B) controller does not offer yet. They are
 # per-arm answer-protocol / decision-cadence plugins whose dual composition is future
 # work; a config that enables one still runs, minus that capability.
-MODE_B_UNSUPPORTED_PLUGINS = ("variable_step", "action_chunk", "mcq", "coords", "deepplan", "rotation")
+MODE_B_UNSUPPORTED_PLUGINS = ("variable_step", "action_chunk", "mcq", "coords", "deepplan")
+
+# Dual rigs this entry point drives (the robot config's ``hardware`` key).
+DUAL_HARDWARE = ("piper", "linker")
 
 
 def parse_args() -> argparse.Namespace:
@@ -150,13 +162,21 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-z-floor",
         action="store_true",
-        help="Disable the Z safety floor on BOTH arms (NOT recommended on hardware).",
+        help="Disable the Z safety floor on BOTH arms, including the FK hand guard "
+        "(NOT recommended on hardware).",
     )
 
     parser.add_argument(
         "--no-show",
         action="store_true",
         help="Do not open the live camera window (Mode B only; Mode A runs headless).",
+    )
+    parser.add_argument(
+        "--no-dagger",
+        action="store_true",
+        help="Disable the DAGGER human-override plugin for this run. Required with "
+        "--no-show when the config enables plugins.dagger (that plugin reads keys "
+        "from the live window).",
     )
     parser.add_argument("--debug", action="store_true", default=os.environ.get("DEBUG") == "1")
     return parser.parse_args()
@@ -166,11 +186,14 @@ def main() -> int:
     args = parse_args()
     load_secrets_env()
     robot_cfg = load_yaml(args.robot_config)
+    if getattr(args, "no_dagger", False):
+        robot_cfg.setdefault("plugins", {})["dagger"] = False
     hardware = str(robot_cfg.get("hardware", "")).strip().lower()
-    if hardware != "piper":
+    if hardware not in DUAL_HARDWARE:
         raise ValueError(
-            f"scripts/run_real_dual.py drives the dual-Piper rig; {Path(args.robot_config).name} "
-            f"declares hardware {hardware!r}. Use scripts/run_real.py for single-arm hardware."
+            f"scripts/run_real_dual.py drives a dual rig {DUAL_HARDWARE}; "
+            f"{Path(args.robot_config).name} declares hardware {hardware!r}. "
+            "Use scripts/run_real.py for single-arm hardware."
         )
     primitives_cfg = load_yaml(resolve_primitives_path(args, robot_cfg, hardware))
     prompts_cfg = load_prompt_dir(args.prompts_dir)
@@ -189,14 +212,71 @@ def main() -> int:
             arm_cfgs[side]["task"] = per_arm_task
         arm_cfgs[side]["hardware"] = hardware
 
-    session = DualPiperSession(dual_session_config(arm_cfgs, args))
+    # Validate all merged per-arm overrides and both prompt paths before any connect/home.
+    for cfg in arm_cfgs.values():
+        validate_motion_conventions(cfg, primitives_cfg)
+        for key, template in prompts_cfg.items():
+            if key.startswith("controller") and isinstance(template, str):
+                prepare_controller_prompt(cfg, template)
+    shared_cfg = build_config(args, robot_cfg)
+    if hardware == "linker":
+        from core.linker.linker_interface import LinkerRigConfig
+
+        active_sides = LinkerRigConfig(
+            preset_path="", active_sides=(shared_cfg.get("linker") or {}).get("active_sides", SIDES),
+        ).active_sides
+        if active_sides != SIDES and args.mode != "B":
+            raise ValueError("linker.active_sides with one arm requires unified mode B")
+    resolve_view_guidance(shared_cfg)
+    visual_grasp = resolve_visual_grasp_config(shared_cfg, mode=args.mode)
+    AdaptiveGraspPlugin.from_config(shared_cfg, hardware, mode=args.mode)
+    if (shared_cfg.get("calibrated_depth") or {}).get("enabled"):
+        if hardware != "linker" or args.mode != "B" or visual_grasp is None:
+            raise ValueError("Calibrated stereo depth requires Linker mode B with visual grasp recovery")
+        for cfg in arm_cfgs.values():
+            if cfg.get("calibrated_depth") != shared_cfg.get("calibrated_depth"):
+                raise ValueError("Calibrated stereo depth settings must agree across both arms")
+    for cfg in arm_cfgs.values():
+        if resolve_visual_grasp_config(cfg, mode=args.mode) != visual_grasp:
+            raise ValueError("Unified visual grasp recovery settings must agree across both arms")
+    session = _make_session(robot_cfg, arm_cfgs, args, hardware)
     exit_code = 0
     viewer = None
     try:
         session.connect()
         # BEGIN pose for BOTH arms simultaneously, BEFORE the first controller sync,
         # so both runs start from the known configuration with empty hands.
-        if bool(arm_cfgs["left"].get("move_to_begin_on_init", True)):
+        if hardware == "linker" and bool(arm_cfgs["left"].get("move_to_begin_on_init", True)):
+            from core.linker.dual_session import DualLinkerSession, RestoreHandoverError
+
+            restore = (
+                getattr(session, "restore_initial_pose", None)
+                if isinstance(session, DualLinkerSession) else None
+            )
+            restored = False
+            if callable(restore):
+                print(
+                    f"  restoring {', '.join(active_sides)} to BEGIN "
+                    "(recording-station SDK restore) ..."
+                )
+                try:
+                    restore()
+                    restored = True
+                except RestoreHandoverError as exc:
+                    print(f"[run-dual] initial-pose restore failed: {exc}")
+                    print(
+                        "[run-dual] the SDK handover already took the arm controller down; "
+                        "recover the arm at the teach pendant and restart the arm driver, "
+                        "then rerun. Not falling back to JTC homing."
+                    )
+                    return 1
+                except Exception as exc:  # noqa: BLE001 - fall back to guarded JTC homing
+                    print(f"[run-dual] initial-pose restore failed: {exc}")
+                    print("[run-dual] falling back to the joint-trajectory BEGIN homing")
+            if not restored:
+                print(f"  homing {', '.join(active_sides)} to BEGIN (station initial poses) ...")
+                session.go_begin(open_hand=True)
+        elif bool(arm_cfgs["left"].get("move_to_begin_on_init", True)):
             pose = robot_cfg.get("begin_pose", "begin_joints")
             print(f"  homing both arms to BEGIN ({pose}) ...")
             go_begin_dual(
@@ -219,9 +299,12 @@ def main() -> int:
                 args, robot_cfg, arm_cfgs, primitives_cfg, prompts_cfg, session, viewer
             )
 
-        # Reset BOTH arms to BEGIN when the rollout(s) finish. Best-effort: a reset
-        # failure must not mask the rollout result.
-        auto_home_dual(arm_cfgs, session)
+        # A failed Linker run may still hold cloth or be blocked at a motion limit.
+        # Do not clear its hold by starting a fresh homing/open-hand command batch.
+        if hardware == "linker" and exit_code != 0:
+            print("[run-dual] rollout failed; retaining pose without automatic homing or hand opening")
+        else:
+            auto_home_dual(arm_cfgs, session)
     except KeyboardInterrupt:
         print("\n[run-dual] interrupted before the rollout loop started.")
         exit_code = 130
@@ -230,6 +313,25 @@ def main() -> int:
             viewer.close()
         session.close()
     return exit_code
+
+
+def _make_session(
+    robot_cfg: dict[str, Any],
+    arm_cfgs: dict[str, dict[str, Any]],
+    args: argparse.Namespace,
+    hardware: str,
+) -> Any:
+    if hardware == "piper":
+        return DualPiperSession(dual_session_config(arm_cfgs, args))
+    from core.linker.dual_session import DualLinkerSession
+
+    session = DualLinkerSession(linker_dual_session_config(robot_cfg, args))
+    # Fail at connect, not mid-rollout, when a gesture word names a missing primitive.
+    gestures = make_gesture_plugin(build_config(args, robot_cfg), hardware)
+    session.rig.gesture_primitives = tuple(
+        gestures.spec(t).primitive for t in gestures.action_tokens()
+    )
+    return session
 
 
 # -- Mode A: two independent single-arm stacks ---------------------------------------
@@ -270,12 +372,13 @@ def _run_mode_a(
             f"(model={vlm_cfg['model']})"
         )
         view = ArmSessionView(session, side, stop_event=stop_event)
-        controller = make_controller(cfg, primitives_cfg, view, args, "piper")
+        hardware = str(cfg.get("hardware", "piper"))
+        controller = make_controller(cfg, primitives_cfg, view, args, hardware)
         # Both controllers print interleaved from their own threads; tag them per arm
         # so the terminal shows which arm each motion line belongs to.
-        controller.LOG_TAG = f"piper-{side[0].upper()}"
+        controller.LOG_TAG = f"{hardware}-{side[0].upper()}"
         controller.sync_from_robot()
-        print(f"[{side}] Z floor = {fmt_z(controller.z_floor_m)}")
+        print(f"[{side}] {arm_summary(controller)}")
         logger = EpisodeLogger(
             Path(ROOT) / cfg["log_dir"],
             REAL_TASK_ID,
@@ -352,6 +455,11 @@ def _run_mode_a(
     return 0 if all_ok else 2
 
 
+def _table_contact_reference(controller: Any) -> float:
+    """Height the prompts call "the table" for one arm (hand-guard plane wins)."""
+    return controller_table_height(controller)
+
+
 # -- Mode B: one unified model commands both arms -------------------------------------
 def _run_mode_b(
     args: argparse.Namespace,
@@ -363,8 +471,12 @@ def _run_mode_b(
     viewer: Any,
 ) -> int:
     cfg = build_config(args, robot_cfg)  # shared view (task, vlm, plugins, steps)
-    cfg["hardware"] = "piper"
+    hardware = str(arm_cfgs["left"]["hardware"])
+    cfg["hardware"] = hardware
     plugins = PluginsConfig.from_config(cfg)
+    # Hand-gesture words (linker rig): offered to the planner and the controller agent,
+    # executed by each arm's controller, and counted as grasps by the runner when they close.
+    gesture_plugin = make_gesture_plugin(cfg, hardware)
     # Reference-video replication: distill a demo video into an ordered operation
     # brief the planner replicates. An explicit --video-ref is itself the opt-in
     # (no yaml edit needed for a one-off run). Config errors fail HERE, before any
@@ -391,6 +503,11 @@ def _run_mode_b(
     dagger_plugin = install_dagger(plugins, viewer)
 
     client = make_vlm_client(args, cfg)
+    adaptive_grasp_plugin = AdaptiveGraspPlugin.from_config(
+        cfg, hardware, mode="B", client=client,
+    )
+    adaptive_grasp_plugin.bind_session(session)
+    adaptive_grasp_plugin.bind_dagger(dagger_plugin)
     # Affordance dots: on stage entry the pointing role grounds each arm's contact
     # point on the front view; the runner premarks it (LEFT red / RIGHT blue) and the
     # controller prompt tells each arm to steer to its dot.
@@ -437,11 +554,14 @@ def _run_mode_b(
             print(f"           {line}")
 
     controllers: dict[str, Any] = {}
-    for side in SIDES:
-        controller = make_controller(arm_cfgs[side], primitives_cfg, ArmSessionView(session, side), args, "piper")
+    active_sides = tuple(getattr(session, "active_sides", SIDES))
+    for side in active_sides:
+        controller = make_controller(
+            arm_cfgs[side], primitives_cfg, ArmSessionView(session, side), args, hardware
+        )
         # Both arms execute simultaneously and print interleaved; per-arm tags keep
         # any warning readable ([piper-L] / [piper-R]).
-        controller.LOG_TAG = f"piper-{side[0].upper()}"
+        controller.LOG_TAG = f"{hardware}-{side[0].upper()}"
         # The RUNNER owns the console from here: one readable block per step. Silence the
         # controller's own chatter -- the sync/backend coordinate dumps, and two arms
         # interleaving "MV_DOWN d_pos=... target_pos=..." from their own threads, which
@@ -454,20 +574,9 @@ def _run_mode_b(
 
     common_context = prompts_cfg["common_context"]
     cot_mode = bool(vlm_cfg.get("reasoning_cot"))
-    # The dual controller prompt is written in the neutral base (AgentView-centric)
-    # convention. Two prompt-only transforms adapt it to this rig, in order: the
-    # optional wrist motion frame rewrites the front-view directions to follow each
-    # gripper's heading (motion_frame: wrist; default base leaves it untouched), then
-    # the egocentric FWD/BACK inversion -- which applies to the WRIST-guidance section
-    # only (the front scene camera images the arms from the top, matching the base
-    # depth convention; the eye-in-hand wrist inverts it). Under view_select the prompt
-    # stays in that base convention (the guard above pins motion_frame: base): base-frame
-    # execution realizes rule B exactly, and the per-step wrist frame realizes the
-    # (ego-adapted) rule A exactly -- no further prompt rewrites are needed.
-    dual_prompt = WristFramePlugin(
-        str(cfg.get("motion_frame", "base")).strip().lower() == "wrist"
-    ).apply(prompts_cfg["controller_dual_prompt"])
-    dual_prompt = EgoPlugin(bool(cfg.get("is_ego", False))).apply(dual_prompt)
+    view_guidance = resolve_view_guidance(cfg)
+    visual_grasp_config = resolve_visual_grasp_config(cfg, mode="B")
+    dual_prompt = prepare_controller_prompt(cfg, prompts_cfg["controller_dual_prompt"])
     planner = DualSubgoalPlanner(
         DualSubgoalPlannerAgent(
             client=client,
@@ -475,18 +584,27 @@ def _run_mode_b(
             # The reference-demo brief rides on the agent, so the initial plan AND
             # every completion-check replan replicate the same demonstration.
             video_ref_block=video_ref_plugin.render_prompt(),
+            gesture_block="\n\n".join(filter(None, (
+                gesture_plugin.render_planner_prompt(),
+                adaptive_grasp_plugin.render_planner_prompt(),
+            ))),
         )
     )
     mem_text_plugin = MemTextPlugin(plugins.enabled("mem_text"), max_recent=mem_text_len(cfg))
     proprio_plugin = ProprioceptionPlugin(
         plugins.enabled("proprioception"),
         high_above_table_m=high_above_table_m(cfg),
-        fine_step_m=controllers["left"].step_m,
+        fine_step_m=controllers[active_sides[0]].step_m,
         coarse_step_m=None,
     )
+    if hardware == "linker" and plugins.enabled("recovery"):
+        print(
+            "  note     plugins.recovery ignored on the linker rig: its empty-grasp check "
+            "reads a jaw width, which a dexterous hand does not have"
+        )
     recovery_tools = {
         side: RecoveryPlugin(
-            enabled=plugins.enabled("recovery"),
+            enabled=plugins.enabled("recovery") and hardware != "linker",
             empty_width_m=recovery_empty_width_m(arm_cfgs[side]),
             open_width_m=recovery_open_width_m(arm_cfgs[side]),
         )
@@ -495,6 +613,8 @@ def _run_mode_b(
     agent = DualControllerAgent(
         client=client,
         prompt_template=dual_prompt,
+        view_guidance=view_guidance,
+        visual_grasp_recovery=visual_grasp_config is not None,
         common_context=common_context,
         cot_mode=cot_mode,
         proprio_plugin=proprio_plugin,
@@ -502,16 +622,18 @@ def _run_mode_b(
         view_select_plugin=view_select_plugin,
         affordance_plugin=affordance_plugin,
         table_heights={
-            side: (
-                controllers[side].z_floor_m
-                if controllers[side].z_floor_m is not None
-                else TABLE_CONTACT_Z_M
-            )
-            for side in SIDES
+            side: _table_contact_reference(controllers[side]) for side in active_sides
         },
         # Rig fact for the CLOSED gripper line: widths under this mean an empty close.
-        empty_width_m=recovery_empty_width_m(cfg),
+        # The linker hand reports only a pseudo width, so no such claim is made there.
+        empty_width_m=None if hardware == "linker" else recovery_empty_width_m(cfg),
+        gesture_plugin=gesture_plugin,
+        adaptive_grasp_plugin=adaptive_grasp_plugin,
+        rotation_plugins={side: controllers[side].rotation_plugin for side in active_sides},
     )
+    for side in SIDES:
+        if side not in active_sides:
+            agent.tokens_by_side[side] = ("STILL",)
 
     logger = EpisodeLogger(
         Path(ROOT) / cfg["log_dir"],
@@ -526,10 +648,18 @@ def _run_mode_b(
             "primitives_config": primitives_cfg,
             "prompts_dir": str(Path(args.prompts_dir).resolve()),
             "control_mode": "real_dual_unified",
-            "z_floor_m": {side: controllers[side].z_floor_m for side in SIDES},
+            "view_guidance": view_guidance.metadata() if view_guidance else None,
+            "visual_grasp_recovery": vars(visual_grasp_config) if visual_grasp_config else None,
+            "active_sides": list(active_sides),
+            "z_floor_m": {side: controllers[side].z_floor_m for side in active_sides},
             "debug": args.debug,
             **({"video_ref": video_ref_plugin.metadata()} if video_ref_plugin.enabled else {}),
             **({"affordance": affordance_plugin.metadata()} if affordance_plugin.enabled else {}),
+            **(
+                {"gestures": {t: vars(gesture_plugin.spec(t)) for t in gesture_plugin.action_tokens()}}
+                if gesture_plugin.enabled
+                else {}
+            ),
         }
     )
     runner = DualEpisodeRunner(
@@ -544,6 +674,7 @@ def _run_mode_b(
         loop_period_s=float(cfg.get("loop_period_s", 0.0)),
         debug=args.debug,
         recovery_tools=recovery_tools,
+        visual_grasp_config=visual_grasp_config,
         recent_moves_max=mem_text_plugin.max_recent,
         viewer=viewer,
         # An arm that finishes its track while the other still works is parked back at
@@ -552,6 +683,9 @@ def _run_mode_b(
         view_select_plugin=view_select_plugin,
         affordance_plugin=affordance_plugin,
         dagger_plugin=dagger_plugin,
+        gesture_plugin=gesture_plugin,
+        adaptive_grasp_plugin=adaptive_grasp_plugin,
+        active_sides=active_sides,
     )
     if viewer is not None:
         # Continuous live feed: a render thread streams fresh camera frames (~12 Hz)
@@ -560,9 +694,32 @@ def _run_mode_b(
         # adapter overlays the active dots on the front frame (pass-through when the
         # plugin is off / has no dots), so the live window shows exactly the visual
         # prompt the controller is being steered by.
-        viewer.start_stream(
-            lambda: affordance_plugin.annotate_frames(session.get_camera_frames())
-        )
+        depth_provider = getattr(session, "depth_provider", None)
+        depth_source = None
+        hug_polygon = None
+        hug_sensor = None
+        if depth_provider is not None and viewer.enabled:
+            depth_provider.start_preview(lambda: viewer.active)
+            depth_source = depth_provider.preview_snapshot
+            # Outline HUG's usable central square on the live front view. This is
+            # display-only; the policy and planner keep their own images.
+            if getattr(adaptive_grasp_plugin, "enabled", False):
+                matcher = getattr(depth_provider, "matchers", {}).get("agentview")
+                if matcher is not None:
+                    hug_polygon = hug_crop_polygon_raw(matcher)
+                    hug_sensor = tuple(getattr(matcher.calibration, "size", (0, 0)))
+
+        def _live_frames():
+            frames = affordance_plugin.annotate_frames(session.get_camera_frames())
+            if frames is None or hug_polygon is None or frames.get("agentview") is None:
+                return frames
+            frames = dict(frames)
+            frames["agentview"] = draw_hug_crop(
+                frames["agentview"], hug_polygon, hug_sensor
+            )
+            return frames
+
+        viewer.start_stream(_live_frames, depth_source=depth_source)
     result = runner.run()
     print(f"\n{_rule('result')}")
     print(f"  {'SUCCESS' if result.success else 'FAILED'}  ({result.end_reason})")
@@ -590,6 +747,10 @@ def _print_plugins(plugins: PluginsConfig, cfg: dict[str, Any], video_ref_plugin
         ),
         "action_chunk": f"{int(cfg.get('action_chunk_step_num', 3))} moves per VLM call",
         "mem_text": f"last {mem_text_len(cfg)} moves in the prompt",
+        "rotation": (
+            ("world yaw/pitch/roll " if cfg.get("hardware") == "linker" else "yaw ")
+            + f"{float(cfg.get('rotate_step_deg', 30.0)):g} deg per step"
+        ),
         "smooth": (
             f"{int(cfg.get('smooth_substeps', 20))} substeps @ "
             f"{float(cfg.get('smooth_dt_s', 0.02)) * 1000:g} ms"
@@ -607,11 +768,15 @@ def _print_plugins(plugins: PluginsConfig, cfg: dict[str, Any], video_ref_plugin
         "dagger": (
             "teleop keys override the model live · CLICK the live-view window to arm"
         ),
+        "gesture": ", ".join(GesturePlugin.from_config(cfg).action_tokens()),
+        "adaptive_grasp": "LinkerGrasp planning and guarded grasp; " + ", ".join(
+            (cfg.get("adaptive_grasp") or {}).get("sides", ["right"])
+        ),
     }
     known = (
         "subgoal", "proprioception", "recovery", "variable_step", "action_chunk",
         "mem_text", "smooth", "coords", "mcq", "deepplan", "rotation",
-        "view_select", "affordance", "video_ref", "dagger",
+        "view_select", "affordance", "video_ref", "dagger", "gesture", "adaptive_grasp",
     )
     label = "plugins"
     for name in known:
@@ -620,7 +785,10 @@ def _print_plugins(plugins: PluginsConfig, cfg: dict[str, Any], video_ref_plugin
         )
         if not enabled:
             continue
-        note = _dim("  (ignored in mode B)") if name in MODE_B_UNSUPPORTED_PLUGINS else ""
+        ignored = name in MODE_B_UNSUPPORTED_PLUGINS or (
+            name == "rotation" and cfg.get("hardware") == "piper"
+        )
+        note = _dim("  (ignored in mode B)") if ignored else ""
         detail = details.get(name, "")
         print(f"  {label:<8} {name:<15}{_dim(detail)}{note}")
         label = ""  # only the first line carries the section label

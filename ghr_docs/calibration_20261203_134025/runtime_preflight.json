@@ -1,0 +1,53 @@
+{
+  "checked_at": "2026-12-03T11:40:57.400608+00:00",
+  "passed": true,
+  "scope": "offline configuration and stereo map construction; no ROS connection, robot connection or model calls",
+  "config": "configs/robot_linker_pick_place_depth.yaml",
+  "calibration_digest": "e43d3d6779471a2308a2dc88c2d0dd5a5f06bfe75ffd678871820daba36e5952",
+  "extrinsic_frame": "rectified_left",
+  "original_pick_place_depth_enabled": false,
+  "views": {
+    "agentview": {
+      "native_size_wh": [
+        2592,
+        1600
+      ],
+      "compute_size_wh": [
+        640,
+        395
+      ],
+      "baseline_m": 0.1204778239467748,
+      "eye": "left",
+      "rotation_degrees": 0,
+      "parent_frame": "calibration_world"
+    },
+    "wrist_left": {
+      "native_size_wh": [
+        1920,
+        1200
+      ],
+      "compute_size_wh": [
+        640,
+        400
+      ],
+      "baseline_m": 0.06035224196442611,
+      "eye": "right",
+      "rotation_degrees": 180,
+      "parent_frame": "sdk_flange"
+    },
+    "wrist_right": {
+      "native_size_wh": [
+        1920,
+        1200
+      ],
+      "compute_size_wh": [
+        640,
+        400
+      ],
+      "baseline_m": 0.060305231192211955,
+      "eye": "right",
+      "rotation_degrees": 180,
+      "parent_frame": "sdk_flange"
+    }
+  }
+}

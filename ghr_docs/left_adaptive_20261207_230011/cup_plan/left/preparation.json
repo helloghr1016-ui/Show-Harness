@@ -1,0 +1,25 @@
+{
+  "schema": "linkergrasp/left-grasp-experiment/v1",
+  "status": "prepared",
+  "offline_only": true,
+  "hardware_connected": false,
+  "arm_motion_planned": false,
+  "collision_checked": false,
+  "physical_mount_verified": false,
+  "source_scene": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/source",
+  "route": {
+    "side": "right",
+    "source_pixel_uv": [
+      1656.0,
+      297.0
+    ],
+    "source_resolution": [
+      2592,
+      1600
+    ],
+    "left_fraction": 0.35
+  },
+  "experiment_side": "left",
+  "routing_applied_to_execution": false,
+  "note": "\u65e0\u8bba\u5206\u533a\u7ed3\u679c\u5982\u4f55\uff0c\u79bb\u7ebf\u5b9e\u9a8c\u5f3a\u5236\u751f\u6210\u5de6\u624b\uff1b\u4e0d\u6539\u53d8\u73b0\u6709 serve \u884c\u4e3a\u3002"
+}

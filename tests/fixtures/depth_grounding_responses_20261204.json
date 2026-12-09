@@ -1,0 +1,1632 @@
+{
+  "provenance": "Actual surface-grounding responses, 2026-12-04 17:18:37 rollout, steps 0-22. Only pixel landmarks; no images, credentials or robot configuration.",
+  "limitations": "Expected point routing only; does not establish metric depth, correct visual localization or grasp success.",
+  "steps": [
+    {
+      "step": 0,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0,
+                0
+              ],
+              "visible": false
+            },
+            "target": {
+              "uv": [
+                0.757,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.665,
+                0.635
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.522,
+                0.729
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.757,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0,
+            0
+          ],
+          "visible": false
+        },
+        "wrist_target": {
+          "uv": [
+            0.522,
+            0.729
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.665,
+            0.635
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 1,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.973,
+                0.269
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.761,
+                0.286
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "image": "C",
+            "inner_finger_pad": {
+              "uv": [
+                0.663,
+                0.61
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.553,
+                0.702
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.761,
+            0.286
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.973,
+            0.269
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.553,
+            0.702
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.663,
+            0.61
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 2,
+      "response": {
+        "right": {
+          "A": {
+            "inner_finger_pad": {
+              "uv": [
+                0.932,
+                0.274
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.758,
+                0.286
+              ],
+              "visible": true
+            }
+          },
+          "C": {
+            "inner_finger_pad": {
+              "uv": [
+                0.675,
+                0.641
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.56,
+                0.685
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.758,
+            0.286
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.932,
+            0.274
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.56,
+            0.685
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.675,
+            0.641
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 3,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.912,
+                0.273
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.757,
+                0.286
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.665,
+                0.634
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.579,
+                0.651
+              ],
+              "visible": true
+            },
+            "view": "C"
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.757,
+            0.286
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.912,
+            0.273
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.579,
+            0.651
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.665,
+            0.634
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 4,
+      "response": {
+        "right": {
+          "front": {
+            "image": "A",
+            "inner_finger_pad": {
+              "uv": [
+                0.882,
+                0.278
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.769,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "image": "C",
+            "inner_finger_pad": {
+              "uv": [
+                0.655,
+                0.635
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.592,
+                0.631
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.769,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.882,
+            0.278
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.592,
+            0.631
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.655,
+            0.635
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 5,
+      "response": {
+        "right": {
+          "A": {
+            "inner_finger_pad": {
+              "uv": [
+                0.859,
+                0.269
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.757,
+                0.29
+              ],
+              "visible": true
+            }
+          },
+          "C": {
+            "inner_finger_pad": {
+              "uv": [
+                0.653,
+                0.627
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.6,
+                0.608
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.757,
+            0.29
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.859,
+            0.269
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.6,
+            0.608
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.653,
+            0.627
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 6,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.841,
+                0.265
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.76,
+                0.291
+              ],
+              "visible": true
+            }
+          },
+          "right_wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.658,
+                0.633
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.599,
+                0.579
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.76,
+            0.291
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.841,
+            0.265
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.599,
+            0.579
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.658,
+            0.633
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 7,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.8118,
+                0.2706
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.749,
+                0.298
+              ],
+              "visible": true
+            }
+          },
+          "right_wrist": {
+            "finger_pad": {
+              "uv": [
+                0.6588,
+                0.5765
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.5882,
+                0.5569
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.749,
+            0.298
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.8118,
+            0.2706
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.5882,
+            0.5569
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.6588,
+            0.5765
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 8,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.788,
+                0.267
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.714,
+                0.298
+              ],
+              "visible": true
+            }
+          },
+          "right_wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.657,
+                0.6
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.582,
+                0.537
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.714,
+            0.298
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.788,
+            0.267
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.582,
+            0.537
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.657,
+            0.6
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 9,
+      "response": {
+        "right": {
+          "front": {
+            "image": "A",
+            "inner_finger_pad": {
+              "uv": [
+                0.784,
+                0.271
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.722,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "image": "C",
+            "inner_finger_pad": {
+              "uv": [
+                0.659,
+                0.584
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.588,
+                0.533
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.722,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.784,
+            0.271
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.588,
+            0.533
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.659,
+            0.584
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 10,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.784,
+                0.271
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.718,
+                0.302
+              ],
+              "visible": true
+            },
+            "view": "A"
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.659,
+                0.579
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.573,
+                0.531
+              ],
+              "visible": true
+            },
+            "view": "C"
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.718,
+            0.302
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.784,
+            0.271
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.573,
+            0.531
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.659,
+            0.579
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 11,
+      "response": {
+        "right": {
+          "A": {
+            "finger_pad": {
+              "uv": [
+                0.774,
+                0.292
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.727,
+                0.293
+              ],
+              "visible": true
+            }
+          },
+          "C": {
+            "finger_pad": {
+              "uv": [
+                0.655,
+                0.575
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.572,
+                0.524
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.727,
+            0.293
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.774,
+            0.292
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.572,
+            0.524
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.655,
+            0.575
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 12,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.77,
+                0.289
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.711,
+                0.289
+              ],
+              "visible": true
+            }
+          },
+          "right_wrist": {
+            "finger_pad": {
+              "uv": [
+                0.649,
+                0.575
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.562,
+                0.535
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.711,
+            0.289
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.77,
+            0.289
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.562,
+            0.535
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.649,
+            0.575
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 13,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.784,
+                0.282
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.714,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.657,
+                0.574
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.569,
+                0.532
+              ],
+              "visible": true
+            },
+            "view": "C"
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.714,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.784,
+            0.282
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.569,
+            0.532
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.657,
+            0.574
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 14,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.773,
+                0.296
+              ],
+              "visible": true
+            },
+            "image": "A",
+            "target": {
+              "uv": [
+                0.714,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.663,
+                0.626
+              ],
+              "visible": true
+            },
+            "image": "C",
+            "target": {
+              "uv": [
+                0.57,
+                0.526
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.714,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.773,
+            0.296
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.57,
+            0.526
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.663,
+            0.626
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 15,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.758,
+                0.312
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.728,
+                0.292
+              ],
+              "visible": true
+            }
+          },
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.656,
+                0.585
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.558,
+                0.523
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.728,
+            0.292
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.758,
+            0.312
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.558,
+            0.523
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.656,
+            0.585
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 16,
+      "response": {
+        "right": {
+          "A": {
+            "inner_finger_pad": {
+              "uv": [
+                0.7647,
+                0.302
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.7216,
+                0.2863
+              ],
+              "visible": true
+            }
+          },
+          "C": {
+            "inner_finger_pad": {
+              "uv": [
+                0.6706,
+                0.5922
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.5647,
+                0.5255
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.7216,
+            0.2863
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.7647,
+            0.302
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.5647,
+            0.5255
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.6706,
+            0.5922
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 17,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.761,
+                0.302
+              ],
+              "visible": true
+            },
+            "image": "A",
+            "target": {
+              "uv": [
+                0.718,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.651,
+                0.584
+              ],
+              "visible": true
+            },
+            "image": "C",
+            "target": {
+              "uv": [
+                0.537,
+                0.518
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.718,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.761,
+            0.302
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.537,
+            0.518
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.651,
+            0.584
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 18,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.762,
+                0.307
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.718,
+                0.292
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.655,
+                0.58
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.543,
+                0.516
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.718,
+            0.292
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.762,
+            0.307
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.543,
+            0.516
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.655,
+            0.58
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 19,
+      "response": {
+        "right": {
+          "front": {
+            "image": "A",
+            "inner_finger_pad": {
+              "uv": [
+                0.765,
+                0.309
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.722,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "image": "C",
+            "inner_finger_pad": {
+              "uv": [
+                0.652,
+                0.565
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.553,
+                0.524
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.722,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.765,
+            0.309
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.553,
+            0.524
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.652,
+            0.565
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 20,
+      "response": {
+        "right": {
+          "front": {
+            "inner_finger_pad": {
+              "uv": [
+                0.765,
+                0.31
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.718,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "right_wrist": {
+            "inner_finger_pad": {
+              "uv": [
+                0.647,
+                0.576
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.541,
+                0.525
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian"
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.718,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.765,
+            0.31
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.541,
+            0.525
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.647,
+            0.576
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 21,
+      "response": {
+        "right": {
+          "front": {
+            "image": "A",
+            "inner_finger_pad": {
+              "uv": [
+                0.757,
+                0.314
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.722,
+                0.294
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "image": "C",
+            "inner_finger_pad": {
+              "uv": [
+                0.647,
+                0.565
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.537,
+                0.518
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.722,
+            0.294
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.757,
+            0.314
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.537,
+            0.518
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.647,
+            0.565
+          ],
+          "visible": true
+        }
+      }
+    },
+    {
+      "step": 22,
+      "response": {
+        "right": {
+          "front": {
+            "finger_pad": {
+              "uv": [
+                0.76,
+                0.308
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.714,
+                0.291
+              ],
+              "visible": true
+            }
+          },
+          "stage": "grasp_durian",
+          "wrist": {
+            "finger_pad": {
+              "uv": [
+                0.658,
+                0.577
+              ],
+              "visible": true
+            },
+            "target": {
+              "uv": [
+                0.528,
+                0.511
+              ],
+              "visible": true
+            }
+          }
+        }
+      },
+      "expected_points": {
+        "front_target": {
+          "uv": [
+            0.714,
+            0.291
+          ],
+          "visible": true
+        },
+        "front_fingers": {
+          "uv": [
+            0.76,
+            0.308
+          ],
+          "visible": true
+        },
+        "wrist_target": {
+          "uv": [
+            0.528,
+            0.511
+          ],
+          "visible": true
+        },
+        "wrist_fingers": {
+          "uv": [
+            0.658,
+            0.577
+          ],
+          "visible": true
+        }
+      }
+    }
+  ]
+}

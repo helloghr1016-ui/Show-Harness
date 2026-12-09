@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "calibration_digest": "e43d3d6779471a2308a2dc88c2d0dd5a5f06bfe75ffd678871820daba36e5952",
+  "extrinsic_frame": "rectified_left",
+  "passed": true,
+  "max_rms_px": 2.0,
+  "metrics": {
+    "raw_left": {
+      "agentview": {
+        "points": 880,
+        "rms_px": 11.538897168021448,
+        "max_px": 13.921891689933634
+      },
+      "wrist_left": {
+        "points": 3473,
+        "rms_px": 5.977994221413154,
+        "max_px": 13.443074036824342
+      },
+      "wrist_right": {
+        "points": 3634,
+        "rms_px": 5.246302235926307,
+        "max_px": 10.51629953926355
+      }
+    },
+    "rectified_left": {
+      "agentview": {
+        "points": 880,
+        "rms_px": 0.2981005827150594,
+        "max_px": 0.7793174845444818
+      },
+      "wrist_left": {
+        "points": 3473,
+        "rms_px": 0.564372100787603,
+        "max_px": 2.0912224178024994
+      },
+      "wrist_right": {
+        "points": 3634,
+        "rms_px": 0.7559537914587245,
+        "max_px": 2.95219736399193
+      }
+    }
+  },
+  "scope": "archived calibration corners; does not validate object depth or runtime TCP alignment"
+}

@@ -1,0 +1,28 @@
+{
+  "perception": "ZED 2i + RobotPerception (FoundationStereo + EfficientTAM)",
+  "anchor_frame": "clawbot_cam_waist_color_frame_left",
+  "color_topic": "/clawbot_cam_waist/left_color/image_raw",
+  "depth_topic": "/clawbot_cam_waist/perception/stereo_depth",
+  "mask_topic": "/clawbot_cam_waist/perception/masks",
+  "camera_info_topic": "/clawbot_cam_waist/left_color/camera_info",
+  "color_encoding": "rgb8",
+  "depth_encoding": "32FC1",
+  "resolution": [
+    2592,
+    1600
+  ],
+  "depth_nonzero_median_m": 0.5740996599197388,
+  "depth_nonzero_pixels": 4147200,
+  "foreground_point": [
+    1656,
+    297
+  ],
+  "object_point_count": 20000,
+  "poses": null,
+  "capture_timings_seconds": {
+    "wait_for_valid_frame": 0.065371,
+    "backproject": 0.014646,
+    "write_artifacts": 0.258162,
+    "total": 0.363069
+  }
+}

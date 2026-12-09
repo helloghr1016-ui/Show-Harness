@@ -102,6 +102,9 @@ class LiveView:
         # terminal. The window banners the armed/inactive state and the transition
         # is announced in the terminal (once per change, never spammed).
         self._key_focus: Optional[bool] = None
+        # Mouse-only display tabs; keyboard events remain owned by manual control.
+        self._preview_mode = "rgb"
+        self._preview_tabs: dict[str, Any] = {}
 
     @property
     def active(self) -> bool:
@@ -160,6 +163,8 @@ class LiveView:
         self,
         frame_source: Callable[[], Optional[dict[str, np.ndarray]]],
         fps: float = 12.0,
+        *,
+        depth_source: Optional[Callable[[], Optional[dict[str, Any]]]] = None,
     ) -> None:
         """Start the continuous live feed: a daemon thread polls ``frame_source``
         (returning {"agentview","wrist_left","wrist_right"} or None to keep the
@@ -169,14 +174,15 @@ class LiveView:
         self._stop.clear()
         self._stream_thread = threading.Thread(
             target=self._stream_loop,
-            args=(frame_source, max(1.0, float(fps))),
+            args=(frame_source, max(1.0, float(fps)), depth_source),
             name="live-view",
             daemon=True,
         )
         self._stream_thread.start()
 
     def _stream_loop(
-        self, frame_source: Callable[[], Optional[dict[str, np.ndarray]]], fps: float
+        self, frame_source: Callable[[], Optional[dict[str, np.ndarray]]], fps: float,
+        depth_source: Optional[Callable[[], Optional[dict[str, Any]]]] = None,
     ) -> None:
         period = 1.0 / fps
         while not self._stop.is_set():
@@ -193,6 +199,11 @@ class LiveView:
                     self._frames = frames
                 frames_now = self._frames
                 status_now = dict(self._status)
+            if depth_source is not None:
+                try:
+                    status_now["depth_preview"] = depth_source()
+                except Exception:  # Optional display must never interrupt camera rendering.
+                    pass
             if frames_now is not None and self._ensure_ui():
                 self._render(frames_now, status_now)
             remaining = period - (time.monotonic() - started)
@@ -435,12 +446,32 @@ class LiveView:
             pygame = self._pygame
             width = _MARGIN * 2 + _TILE * 3 + _GAP * 2
             height = _HEADER_H + _LABEL_H + _TILE + _BAND_H + _WHY_H
+            depth_preview = status.get("depth_preview")
+            toolbar_h = 0
+            if depth_preview is not None:
+                from core.ui.depth_panel import (
+                    SUMMARY_HEIGHT,
+                    TOOLBAR_HEIGHT,
+                    draw_measurement_summary,
+                    draw_preview_tile,
+                    draw_preview_toolbar,
+                )
+
+                toolbar_h = TOOLBAR_HEIGHT
+                height += toolbar_h + SUMMARY_HEIGHT
+            else:
+                self._preview_tabs = {}
             if self._screen is None or self._size != (width, height):
                 self._create_window((width, height))
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self._ok = False
                     return
+                if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    for mode, rect in self._preview_tabs.items():
+                        if rect.collidepoint(event.pos):
+                            self._preview_mode = mode
+                            break
                 if event.type == pygame.KEYDOWN and self.key_handler is not None:
                     try:
                         self.key_handler(event.key)
@@ -477,20 +508,31 @@ class LiveView:
 
             # Labeled camera tiles, Left - Agent - Right: each wrist sits on its own
             # arm's side of the shared front view, mirroring the physical rig.
+            if depth_preview is not None:
+                self._preview_tabs = draw_preview_toolbar(
+                    self, depth_preview, self._preview_mode, _HEADER_H, width
+                )
             tiles = (
-                ("WRIST · LEFT", ACC_LEFT, frames.get("wrist_left")),
-                ("AGENT VIEW", ACC_NEUTRAL, frames.get("agentview")),
-                ("WRIST · RIGHT", ACC_RIGHT, frames.get("wrist_right")),
+                ("wrist_left", "WRIST · LEFT", ACC_LEFT),
+                ("agentview", "CHEST / FRONT", ACC_NEUTRAL),
+                ("wrist_right", "WRIST · RIGHT", ACC_RIGHT),
             )
-            tile_y = _HEADER_H + _LABEL_H
-            pygame.draw.rect(screen, BG_LABEL, (0, _HEADER_H, width, _LABEL_H))
-            for idx, (label, accent, frame) in enumerate(tiles):
+            label_y = _HEADER_H + toolbar_h
+            tile_y = label_y + _LABEL_H
+            pygame.draw.rect(screen, BG_LABEL, (0, label_y, width, _LABEL_H))
+            for idx, (view, label, accent) in enumerate(tiles):
                 x = _MARGIN + idx * (_TILE + _GAP)
-                self._text(label, x + 4, _HEADER_H + 4, MUT, small=True)
-                pygame.draw.rect(screen, accent, (x, _HEADER_H + _LABEL_H - 3, _TILE, 2))
-                surface = self._tile_surface(frame)
-                if surface is not None:
-                    screen.blit(surface, (x, tile_y))
+                self._text(label, x + 4, label_y + 4, MUT, small=True)
+                pygame.draw.rect(screen, accent, (x, tile_y - 3, _TILE, 2))
+                if depth_preview is not None:
+                    draw_preview_tile(
+                        self, depth_preview, self._preview_mode, view, frames.get(view),
+                        (x, tile_y, _TILE, _TILE),
+                    )
+                else:
+                    surface = self._tile_surface(frames.get(view))
+                    if surface is not None:
+                        screen.blit(surface, (x, tile_y))
 
             # Status bands: each arm's STAGE + action DIRECTLY UNDER its own view;
             # the center band (under the shared front view) carries phase + telemetry.
@@ -541,6 +583,8 @@ class LiveView:
                     lines[1] = lines[1][:101] + "..."
                 for i, line in enumerate(lines):
                     self._text(line, _MARGIN + 118, why_y + 6 + i * 20, MUT, small=True)
+            if depth_preview is not None:
+                draw_measurement_summary(self, depth_preview, why_y + _WHY_H, width)
             pygame.display.flip()
         except Exception as exc:  # noqa: BLE001 - disable on first render error
             print(f"[live-view] disabled (render error: {exc})")

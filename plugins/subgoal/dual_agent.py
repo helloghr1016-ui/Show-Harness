@@ -67,6 +67,7 @@ class DualSubgoalPlannerAgent:
         common_context: str,
         prompt_template: str | None = None,
         video_ref_block: str = "",
+        gesture_block: str = "",
     ) -> None:
         self.client = client
         self.common_context = common_context
@@ -77,6 +78,10 @@ class DualSubgoalPlannerAgent:
         # renders empty and the prompt is the ordinary free plan). Mounted once, so
         # every replan through this agent replicates the same demo.
         self.video_ref_block = str(video_ref_block or "")
+        # Hand-gesture list from plugins.gesture ("" -> the {gesture} placeholder renders
+        # empty), so the planner may name a gesture word as a stage's motion.
+        # The placeholder ends a template line, so a block starts on its own line.
+        self.gesture_block = f"\n{gesture_block}" if gesture_block else ""
 
     def plan(
         self,
@@ -88,7 +93,9 @@ class DualSubgoalPlannerAgent:
     ):
         prompt = _join_prompt_parts(
             self.common_context,
-            self.prompt_template.format(task=task, video_ref=self.video_ref_block),
+            self.prompt_template.format(
+                task=task, video_ref=self.video_ref_block, gesture=self.gesture_block
+            ),
         )
         wrists = [wrist_left_image, wrist_right_image]
         errors: list[str] = []

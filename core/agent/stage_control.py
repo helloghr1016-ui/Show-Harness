@@ -17,6 +17,14 @@ class Controller:
         """The most recent fully-rendered controller prompt (for periodic logging)."""
         return getattr(self.agent, "last_prompt", "")
 
+    @property
+    def last_media(self) -> list:
+        return getattr(self.agent, "last_media", [])
+
+    @property
+    def view_guidance(self):
+        return getattr(self.agent, "view_guidance", None)
+
     def decide(
         self,
         ctx: SkillContext,

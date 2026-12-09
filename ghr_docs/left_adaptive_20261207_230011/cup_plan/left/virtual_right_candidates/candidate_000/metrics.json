@@ -1,0 +1,27 @@
+{
+  "candidate": "candidate_000",
+  "seed": 0,
+  "status": "success",
+  "hug_inference_ms": 823.2285371050239,
+  "retarget_input_representation": "canonical_grasp_state",
+  "hug_pointcloud_input": "anchor_depth_rebuilt",
+  "canonical_to_retarget_max_error": 8.305344550985083e-09,
+  "tip_surface_mean_m": 0.013586501590907574,
+  "tip_surface_best3_mean_m": 0.010326503776013851,
+  "tip_surface_min_m": 0.005754517391324043,
+  "tip_surface_max_m": 0.020873643457889557,
+  "tip_surface_distances_m": [
+    0.014834357425570488,
+    0.020873643457889557,
+    0.016079355031251907,
+    0.010390636511147022,
+    0.005754517391324043
+  ],
+  "contact_finger_count": 4,
+  "palm_surface_min_m": 0.010557957252384965,
+  "mesh_surface_min_m": 0.0005324844185292032,
+  "thumb_index_distance_m": 0.09124187380075455,
+  "visible_surface_rejection_penalty": 0.0,
+  "total_score": 0.0,
+  "rank": 1
+}

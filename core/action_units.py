@@ -23,21 +23,23 @@ MOVE_ATOMS = (
     "MV_DOWN",
 )
 
-# Incremental end-effector yaw, as seen in the wrist view (optional; offered by
-# the rotation plugin on embodiments that support it).
+# Incremental end-effector yaw (world Z on Linker; wrist-view alignment on Franka).
+# Optional, offered by the rotation plugin on embodiments that support it.
 ROTATE_ATOMS = ("ROTATE_CW", "ROTATE_CCW")
 
 # Incremental end-effector rotation about the WORLD axes through the TCP — the same frame
 # the MV_* units use, so a rotation unit means the same thing whatever the hand is doing.
 # PITCH/ROLL are named by where the FINGERTIPS of a downward-pointing gripper tilt, reusing
 # the translation words (RT_PITCH_FWD tips them toward MV_FWD); YAW by its sense seen from
-# above. Distinct from ROTATE_ATOMS, which is wrist-view yaw only. Offered by the LIBERO
-# vocabulary (prompts/v5); the metric step lives in configs/primitives_<embodiment>.yaml.
-RT_ATOMS = (
+# above. Tilt tokens are also offered by Linker's world-frame rotation plugin.
+# The metric step lives in configs/primitives_<embodiment>.yaml.
+TILT_ATOMS = (
     "RT_ROLL_LEFT",
     "RT_ROLL_RIGHT",
     "RT_PITCH_FWD",
     "RT_PITCH_BACK",
+)
+RT_ATOMS = TILT_ATOMS + (
     "RT_YAW_CW",
     "RT_YAW_CCW",
 )
@@ -56,3 +58,13 @@ GRIPPER_ATOMS = (GRASP_ATOM, RELEASE_ATOM)
 # Dual-arm: hold one arm stationary while the other acts. In-vocabulary for
 # dual-arm policies; single-arm loops use it only as the human-override hold.
 STILL_ATOM = "STILL"
+
+# Hand-gesture units (dexterous hands only). Unlike the units above they are not a fixed
+# set: each robot config declares its own ``HAND_<NAME>`` words and the hand primitive each
+# one runs (see plugins/gesture). Only the prefix is part of the shared vocabulary.
+GESTURE_PREFIX = "HAND_"
+
+
+def is_gesture_token(token: str) -> bool:
+    """True for a hand-gesture unit (``HAND_*``)."""
+    return str(token).strip().upper().startswith(GESTURE_PREFIX)

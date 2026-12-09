@@ -1,0 +1,22 @@
+# Local-only LinkerGrasp environment and coordinate registration.
+# Requires the models described in LinkerGrasp/resources/README.md.
+# This file overlays the skill profile, so local settings take precedence.
+# Keep dispatch disabled while preparing resources and auditing the hand mount.
+plugins:
+  adaptive_grasp: false
+
+adaptive_grasp:
+  # Dedicated task profiles select the acting side (left or right).
+  python_executable: /path/to/universal-retarget-py312/bin/python
+  # Optional override; otherwise LinkerGrasp's normal HUG checkpoint is used.
+  # checkpoint: /path/to/hug_full.safetensors
+
+  # REQUIRED: measured T_runtime_world_calibration_world, metres, column vectors.
+  # Runtime world is the z-up frame used by LinkerRig; calibration world is the
+  # head-camera extrinsic's parent. Supply identity ONLY if their equivalence
+  # was established by your calibration. No identity transform is assumed.
+  calibration_world_to_runtime_world: null
+
+# Also configure hand.floor.<acting_side> in site/linker.yaml: matching O6 URDF,
+# measured TCP-to-hand mount and table height. A scalar z floor is insufficient
+# for this skill's changing wrist orientation and generated finger pose.

@@ -2,9 +2,10 @@
 
 With ``motion_frame: wrist`` (an optional robot-config setting; the default is the
 AgentView-centric ``base``) the controller executes MV_* relative to each arm's OWN
-gripper heading -- MV_FWD moves along wherever that gripper points. The wrist-view
-guidance (rule A) is exact by construction then, but the front-view guidance (rule B)
-is written in the base convention: "TARGET near the image left -> MV_LEFT" etc. Under
+gripper heading -- MV_FWD moves along wherever that gripper points. This is a
+tool-heading frame, not a calibrated camera frame. Wrist guidance also requires
+matching camera geometry. Front-view guidance (rule B) uses base conventions,
+such as "TARGET near the image left -> MV_LEFT". Under
 wrist-frame execution those image-edge mappings are wrong whenever the arm is yawed
 (the dual rig's begin poses are yawed +/-45 deg), so this tool rewrites ONLY the rule-B
 TARGET mapping lines to judge relative to the gripper's visible pointing direction.
@@ -30,19 +31,19 @@ import re
 # inner whitespace so cosmetic alignment in the prompt files never breaks the rewrite.
 _LINE_REWRITES: tuple[tuple[str, str], ...] = (
     (
-        r"-\s*TARGET near the image left\s+->\s*MV_LEFT",
+        r"-\s*TARGET (?:near the|closer to) image left\s+->\s*MV_LEFT",
         "- TARGET to the gripper-heading's left  -> MV_LEFT",
     ),
     (
-        r"-\s*TARGET near the image right\s+->\s*MV_RIGHT",
+        r"-\s*TARGET (?:near the|closer to) image right\s+->\s*MV_RIGHT",
         "- TARGET to the gripper-heading's right -> MV_RIGHT",
     ),
     (
-        r"-\s*TARGET near the image bottom\s+->\s*MV_FWD",
+        r"-\s*TARGET (?:near the|closer to) image bottom\s+->\s*MV_FWD",
         "- TARGET further ahead along the gripper's heading -> MV_FWD",
     ),
     (
-        r"-\s*TARGET near the image top\s+->\s*MV_BACK",
+        r"-\s*TARGET (?:near the|closer to) image top\s+->\s*MV_BACK",
         "- TARGET behind, opposite the gripper's heading -> MV_BACK",
     ),
 )
@@ -69,7 +70,11 @@ class WristFramePlugin:
         rewritten to gripper-heading-relative directions when enabled."""
         if not self.enabled:
             return prompt_template
+        if len(re.findall(_INTRO_PATTERN, prompt_template)) != 1:
+            raise ValueError("Wrist frame needs exactly one front-view primary-guide section")
         out = re.sub(_INTRO_PATTERN, r"\1" + _INTRO_ADDENDUM, prompt_template, count=1)
         for pattern, replacement in _LINE_REWRITES:
-            out = re.sub(pattern, replacement, out)
+            if len(re.findall(pattern, out)) != 1:
+                raise ValueError("Wrist frame needs all four unambiguous front-view direction rules")
+            out = re.sub(pattern, replacement, out, count=1)
         return out

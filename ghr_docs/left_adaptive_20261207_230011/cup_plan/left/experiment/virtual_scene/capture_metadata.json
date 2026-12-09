@@ -1,0 +1,14 @@
+{
+  "anchor_frame": "virtual_mirrored_camera",
+  "offline_only": true,
+  "foreground_point": [
+    935,
+    297
+  ],
+  "depth_scale_m": 0.001,
+  "resolution": [
+    2592,
+    1600
+  ],
+  "source_scene": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/source"
+}

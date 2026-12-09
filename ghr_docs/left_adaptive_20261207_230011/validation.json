@@ -1,0 +1,57 @@
+{
+  "real_hardware_connected": false,
+  "real_hug_and_left_dexpilot": true,
+  "scene": "LinkerGrasp/examples/scenes/cup",
+  "active_sides": [
+    "left"
+  ],
+  "synthetic_camera_registration_for_mock_execution": true,
+  "planning_camera_frame": "clawbot_cam_waist_color_frame_left",
+  "hand_side": "left",
+  "palm_frame": "lh_hand_base_link",
+  "T_tcp_palm": [
+    [
+      6.123233995736766e-17,
+      -1.0,
+      0.0,
+      0.0
+    ],
+    [
+      1.0,
+      6.123233995736766e-17,
+      0.0,
+      0.0
+    ],
+    [
+      -0.0,
+      0.0,
+      1.0,
+      0.018
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "status": "closed_unverified",
+  "waypoint_count": 11,
+  "active_joint_names": [
+    "thumb_cmc_pitch",
+    "thumb_cmc_yaw",
+    "index_mcp_pitch",
+    "middle_mcp_pitch",
+    "ring_mcp_pitch",
+    "pinky_mcp_pitch"
+  ],
+  "executed_mock_joints_rad": [
+    0.19020478427410126,
+    1.000106692314148,
+    0.6725051999092102,
+    0.7382819056510925,
+    0.7803348898887634,
+    0.808210551738739
+  ],
+  "retention_verified": false
+}

@@ -1,4 +1,4 @@
-"""Dual-arm controller role: ONE VLM call per step decides BOTH arms' tokens.
+"""Dual-arm controller role: one policy call decides BOTH arms' tokens.
 
 The dual counterpart of :class:`core.vlm.roles.ControllerAgent` (unified control, "Mode B").
 The model receives THREE images (front view + left wrist + right wrist) and the two
@@ -11,15 +11,25 @@ Kept separate from ``core.vlm.roles`` on purpose: the single-arm decision helper
 shaped around one enum-constrained token, while the dual contract is a two-field JSON
 (``{"left": ..., "right": ...}``) with its own CoT recovery (``FINAL: LEFT=... RIGHT=...``).
 Nothing in the single-arm path changes.
+Optional Linker grasp recovery adds a separate temporal check for each closed hand.
 """
 from __future__ import annotations
 
 import json
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
 from core.vlm.roles import CONTROLLER_TOKENS, DIRECTION_TOKENS, TOKEN_CHAT_TEMPLATE_KWARGS
+from core.record.images import image_manifest
+from core.view_guidance import ViewGuidance
+from core.vlm.reference_decision import complete_reference_decision, output_contract
+from core.vlm.grasp_verifier import verify_grasp
+from core.vlm.request_control import measure_requests
+from core.vlm.depth_evidence import depth_context, measure_depth_evidence
 
 STILL_TOKEN = "STILL"
 DUAL_ARM_TOKENS = tuple(CONTROLLER_TOKENS) + (STILL_TOKEN,)
@@ -41,11 +51,13 @@ def _vs_enabled(view_select: Any) -> bool:
     return view_select is not None and bool(getattr(view_select, "enabled", False))
 
 
-def _dual_output_contract(view_select: Any = None) -> str:
+def _dual_output_contract(
+    view_select: Any = None, tokens: Sequence[str] = DUAL_ARM_TOKENS
+) -> str:
     vs = view_select if _vs_enabled(view_select) else None
     contract = (
         "Choose exactly one action PER ARM:\n"
-        + ", ".join(DUAL_ARM_TOKENS)
+        + ", ".join(tokens)
         + '\nReturn JSON only: {"left":"ONE_ACTION",'
         + (vs.json_example_field("left") if vs else "")
         + '"right":"ONE_ACTION",'
@@ -57,12 +69,14 @@ def _dual_output_contract(view_select: Any = None) -> str:
     return contract
 
 
-def _dual_cot_contract(view_select: Any = None) -> str:
+def _dual_cot_contract(
+    view_select: Any = None, tokens: Sequence[str] = DUAL_ARM_TOKENS
+) -> str:
     vs = view_select if _vs_enabled(view_select) else None
     final_line = vs.cot_final_line() if vs else "FINAL: LEFT=<ACTION> RIGHT=<ACTION>"
     contract = (
         "Allowed actions PER ARM:\n"
-        + ", ".join(DUAL_ARM_TOKENS)
+        + ", ".join(tokens)
         + "\nEnd your answer with exactly one line:\n"
         + final_line
     )
@@ -71,13 +85,16 @@ def _dual_cot_contract(view_select: Any = None) -> str:
     return contract
 
 
-def _dual_decision_schema(view_select: Any = None) -> dict[str, Any]:
+def _dual_decision_schema(
+    view_select: Any = None, tokens: Sequence[str] = DUAL_ARM_TOKENS,
+    tokens_by_side: dict[str, Sequence[str]] | None = None,
+) -> dict[str, Any]:
     # Field order mirrors the contract example (view right after its arm's action);
     # the view fields exist only when the view-select plugin is enabled.
     extra = view_select.schema_fields() if _vs_enabled(view_select) else {}
     fields: dict[str, Any] = {}
     for side in SIDES:
-        fields[side] = {"type": "string", "enum": list(DUAL_ARM_TOKENS)}
+        fields[side] = {"type": "string", "enum": list((tokens_by_side or {}).get(side, tokens))}
         if f"{side}_view" in extra:
             fields[f"{side}_view"] = extra[f"{side}_view"]
     fields["reasoning"] = {"type": "string"}
@@ -113,16 +130,21 @@ class DualDecision:
     # Per-arm guiding view ("WRIST"/"FRONT"), reported only under the view-select
     # tool; a missing side / empty dict means "no view -> no frame override".
     views: dict[str, Optional[str]] = field(default_factory=dict)
+    # Evidence reporting is independent of the legacy view->execution-frame switch.
+    reference_views: dict[str, Optional[str]] = field(default_factory=dict)
 
 
-def recover_dual_tokens(raw_text: str) -> dict[str, str] | None:
+def recover_dual_tokens(
+    raw_text: str, tokens: Sequence[str] = DUAL_ARM_TOKENS
+) -> dict[str, str] | None:
     """Recover ``LEFT=<TOKEN> RIGHT=<TOKEN>`` (or ``"left": "<TOKEN>"``) from free text.
 
     Used on the CoT path and as the malformed-JSON salvage. Returns None unless BOTH
     arms' tokens are found (a single recovered arm is not a safe dual command).
+    ``tokens`` is the per-arm alphabet (the base set plus any plugin words).
     """
     text = str(raw_text or "")
-    token_pattern = "|".join(re.escape(t) for t in DUAL_ARM_TOKENS)
+    token_pattern = "|".join(re.escape(t) for t in tokens)
     tokens: dict[str, str] = {}
     for side in SIDES:
         # Take the LAST match so the FINAL line wins over tokens quoted mid-reasoning.
@@ -152,8 +174,22 @@ class DualControllerAgent:
         affordance_plugin: Any = None,
         table_heights: dict[str, float] | None = None,
         empty_width_m: float | None = None,
+        gesture_plugin: Any = None,
+        rotation_plugins: dict[str, Any] | None = None,
+        view_guidance: ViewGuidance | None = None,
+        visual_grasp_recovery: bool = False,
+        adaptive_grasp_plugin: Any = None,
     ) -> None:
         self.client = client
+        self.view_guidance = view_guidance
+        self.visual_grasp_recovery = bool(visual_grasp_recovery)
+        self.grasp_verifier = verify_grasp
+        self.depth_grounder = measure_depth_evidence
+        if self.visual_grasp_recovery and view_guidance is None:
+            raise ValueError("Visual grasp recovery requires the audited reference-view protocol")
+        self.last_media = []
+        if view_guidance is not None and _vs_enabled(view_select_plugin):
+            raise ValueError("Reference-view guidance cannot enable dynamic motion frames")
         self.prompt_template = prompt_template
         self.common_context = common_context
         self.cot_mode = cot_mode
@@ -177,6 +213,26 @@ class DualControllerAgent:
         # can hide below the wrist camera's frame) from an empty close by WIDTH
         # instead of guessing from a white-on-white image.
         self.empty_width_m = empty_width_m
+        # Hand-gesture words (dexterous hands): extends the per-arm alphabet with the
+        # configured HAND_* tokens and fills the prompt's {gesture} block. None/disabled ->
+        # the alphabet is DUAL_ARM_TOKENS and the block is empty.
+        self.gesture_plugin = gesture_plugin
+        self.adaptive_grasp_plugin = adaptive_grasp_plugin
+        extra = tuple(gesture_plugin.action_tokens()) if gesture_plugin is not None else ()
+        self.rotation_plugins = dict(rotation_plugins or {})
+        self.tokens_by_side = {
+            side: tuple(DUAL_ARM_TOKENS) + extra + (
+                tuple(adaptive_grasp_plugin.action_tokens(side))
+                if getattr(adaptive_grasp_plugin, "enabled", False) else ()
+            ) + (
+                tuple(self.rotation_plugins[side].action_tokens())
+                if side in self.rotation_plugins else ()
+            )
+            for side in SIDES
+        }
+        self.tokens: tuple[str, ...] = tuple(dict.fromkeys(
+            token for side in SIDES for token in self.tokens_by_side[side]
+        ))
         # The most recent fully-rendered dual prompt, for periodic logging.
         self.last_prompt = ""
 
@@ -186,8 +242,34 @@ class DualControllerAgent:
     ) -> str:
         """The ``Gripper now:`` value; a CLOSED gripper carries its measured width.
 
-        Rendered only when the proprio tool is mounted (it owns measured context).
+        Hand-command feedback is always rendered; measured jaw hints need proprioception.
         """
+        if isinstance(proprio, dict) and proprio.get("gripper_state_source") == "hand_gesture":
+            status = str(proprio.get("hand_action_status", "unknown"))
+            primitive = str(proprio.get("hand_primitive") or "unspecified")
+            command = proprio.get("gripper_command_name", "UNKNOWN")
+            if status == "completed" and command in ("CLOSED", "OPEN"):
+                action = "Grasp" if command == "CLOSED" else "Release"
+                line = f"{action} gesture completed ({primitive})"
+            elif status == "completed":
+                line = f"Hand gesture completed ({primitive}); grasp/release state UNKNOWN"
+            elif status in ("blocked", "error"):
+                line = f"Hand gesture {status} ({primitive}); current hand state UNKNOWN"
+            elif status == "unsettled":
+                line = (
+                    f"Hand gesture ended without settling ({primitive}); fingers did not reach "
+                    "their target. This does not distinguish object contact from an obstruction"
+                )
+            else:
+                line = "Hand gesture completion UNKNOWN"
+            return (
+                f"{line}. Object retention is unverified by this hand feedback; completion does not prove "
+                "a successful grasp or placement. Use the images to assess contact, support "
+                "and whether the object moves with the hand. This hand has no measured jaw "
+                "width; do not infer OPEN, empty grasp or holding from a pseudo width. "
+                "Lack of jaw-width confirmation alone is not a reason to repeat GRASP or wait. "
+                "A (noop) in recent moves means no new hand action was executed."
+            )
         if (
             gripper_state != "CLOSED"
             or self.proprio_plugin is None
@@ -221,7 +303,7 @@ class DualControllerAgent:
                 f"afford_{suffix}": "-",
                 f"description_{suffix}": _FINISHED_BLOCK,
                 f"completion_{suffix}": "already complete",
-                f"gripper_{suffix}": gripper_state,
+                f"gripper_{suffix}": self._gripper_line(gripper_state, proprio),
                 f"mem_{suffix}": "",
                 f"recovery_{suffix}": "",
                 f"proprio_{suffix}": "",
@@ -235,7 +317,10 @@ class DualControllerAgent:
             self.proprio_plugin.render(
                 proprio,
                 self.table_heights.get(side),
-                holding=(gripper_state == "CLOSED"),
+                holding=(
+                    gripper_state == "CLOSED"
+                    and (proprio or {}).get("gripper_state_source") != "hand_gesture"
+                ),
             )
             if self.proprio_plugin is not None
             else ""
@@ -243,6 +328,14 @@ class DualControllerAgent:
         afford = str(subgoal.get("affordance", ""))
         if self.affordance_plugin is not None:
             afford = self.affordance_plugin.afford_field(side, afford)
+        skill_status = ""
+        if getattr(self.adaptive_grasp_plugin, "enabled", False):
+            render_status = getattr(self.adaptive_grasp_plugin, "render_status", None)
+            if callable(render_status):
+                skill_status = render_status(side, subgoal)
+        recovery = str(recovery_context or "")
+        if skill_status:
+            recovery = f"{recovery}\n{skill_status}".strip()
         return {
             f"stage_{suffix}": str(subgoal.get("motion", "")),
             f"target_{suffix}": str(subgoal.get("target", "")),
@@ -251,7 +344,7 @@ class DualControllerAgent:
             f"completion_{suffix}": str(subgoal.get("completion", "")),
             f"gripper_{suffix}": self._gripper_line(gripper_state, proprio),
             f"mem_{suffix}": mem,
-            f"recovery_{suffix}": str(recovery_context or ""),
+            f"recovery_{suffix}": recovery,
             f"proprio_{suffix}": proprio_block,
         }
 
@@ -268,8 +361,101 @@ class DualControllerAgent:
         wrist_left_image,
         wrist_right_image,
         debug: bool = False,
+        grasp_checks: dict[str, dict] | None = None,
+        depth_scene: Any = None,
     ) -> DualDecision:
+        started = time.monotonic()
+        timings = {}
         fields: dict[str, str] = {"task": str(task)}
+
+        def run_grasp_checks():
+            results = {}
+            with measure_requests() as timing:
+                if self.visual_grasp_recovery:
+                    for side, check in (grasp_checks or {}).items():
+                        results[side] = self.grasp_verifier(
+                            self.client, check, agentview_image,
+                            wrist_left_image if side == "left" else wrist_right_image, debug=debug,
+                        )
+            return results, timing
+
+        def run_depth_grounding():
+            with measure_requests() as timing:
+                evidence = self.depth_grounder(
+                    self.client, depth_scene, subgoals,
+                    agentview_image, wrist_left_image, wrist_right_image, debug=debug,
+                )
+            return evidence, timing
+
+        # The independent grasp check and the depth grounding are separate model
+        # calls over the same images: neither depends on the other, and the policy
+        # prompt needs both. Run them concurrently so a step pays the slower call,
+        # not their sum. Context copies keep this run's cancellation event and make
+        # each phase's request metrics local to its own thread.
+        checked = {}
+        depth_evidence = None
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            grasp_future = pool.submit(copy_context().run, run_grasp_checks)
+            depth_future = (
+                pool.submit(copy_context().run, run_depth_grounding)
+                if depth_scene is not None else None
+            )
+            checked, timings["grasp"] = grasp_future.result()
+            if depth_future is not None:
+                depth_evidence, timings["depth"] = depth_future.result()
+        recovery_contexts = dict(recovery_contexts)
+        if depth_scene is not None:
+            publish_depth = getattr(depth_scene, "publish_evidence", None)
+            if callable(publish_depth):
+                publish_depth(depth_evidence, {
+                    "agentview": agentview_image,
+                    "wrist_left": wrist_left_image,
+                    "wrist_right": wrist_right_image,
+                })
+            for side, subgoal in subgoals.items():
+                if subgoal is not None:
+                    proprio = proprios.get(side) or {}
+                    offset_getter = getattr(self.adaptive_grasp_plugin, "fruit_offset_tcp", None)
+                    fruit_offset = (
+                        offset_getter(side) if callable(offset_getter) else None
+                    )
+                    recovery_contexts[side] = (
+                        recovery_contexts.get(side, "")
+                        + "\n"
+                        + depth_context(
+                            depth_evidence,
+                            side,
+                            eef_pos=proprio.get("eef_pos"),
+                            eef_quat=proprio.get("eef_quat"),
+                            motion=str(subgoal.get("motion", "")),
+                            fruit_offset_tcp=fruit_offset,
+                        )
+                    )
+        for side, check in checked.items():
+            evidence_request = (grasp_checks or {}).get(side, {})
+            probe_allowed = (
+                check["state"] == "PROBE_READY"
+                and evidence_request.get("motion", "").upper() == "GRASP"
+                and not evidence_request.get("ever_held")
+                and evidence_request.get("last_probe_progress", False)
+                and evidence_request.get("probe_steps", 0) < evidence_request.get("max_probe_steps", 0)
+                and evidence_request.get("probe_lift_used_m", 0) + evidence_request.get("probe_step_m", 0)
+                <= evidence_request.get("max_probe_lift_m", 0) + 1e-9
+            )
+            probe_instruction = (
+                f"PROBE_READY means partial retention evidence, not HELD. Choose {side.upper()}=MV_UP@BOTH "
+                f"and {side.upper()}_GRASP=UNKNOWN for one more bounded verification lift, "
+                "then reobserve. Do not finish GRASP, carry sideways, descend or release yet. "
+                if probe_allowed else
+                "UNKNOWN or PROBE_READY without an available probe budget means STILL; "
+            )
+            recovery_contexts[side] = recovery_contexts.get(side, "") + (
+                f"\nCURRENT INDEPENDENT BEFORE/AFTER CHECK: {check['state']}. {check['reason']} "
+                "This check overrides a previous HELD assumption. EMPTY means STILL@BOTH and report EMPTY "
+                "to reopen/reacquire the fruit at its actual location. "
+                + probe_instruction +
+                "do not keep moving an empty hand toward the tray or carry forward an earlier success claim."
+            )
         for side in SIDES:
             fields.update(
                 self._arm_fields(
@@ -284,14 +470,36 @@ class DualControllerAgent:
         fields["mem_rules"] = (
             self.mem_text_plugin.render_rules() if self.mem_text_plugin is not None else ""
         )
-        fields["output_contract"] = (
-            _dual_cot_contract(self.view_select_plugin)
-            if self.cot_mode
-            else _dual_output_contract(self.view_select_plugin)
+        # The {gesture} placeholder ends a template line, so a block starts on its own
+        # line and an absent one leaves the prompt unchanged.
+        gesture_block = (
+            self.gesture_plugin.render_prompt() if self.gesture_plugin is not None else ""
         )
+        fields["gesture"] = f"\n{gesture_block}" if gesture_block else ""
+        fields["output_contract"] = (
+            _dual_cot_contract(self.view_select_plugin, self.tokens)
+            if self.cot_mode
+            else _dual_output_contract(self.view_select_plugin, self.tokens)
+        )
+        if self.view_guidance is not None:
+            fields["output_contract"] = output_contract(
+                self.tokens_by_side, self.cot_mode, grasp_observations=self.visual_grasp_recovery
+            )
+        if any(getattr(p, "enabled", False) for p in self.rotation_plugins.values()):
+            rotation_context = []
+            for side in SIDES:
+                plugin = self.rotation_plugins.get(side)
+                guidance = plugin.render_prompt() if plugin is not None else ""
+                rotation_context.append(f"{side.upper()} ROTATION: {guidance or 'not available for this arm.'}")
+            fields["output_contract"] = "\n".join(rotation_context) + "\n" + fields["output_contract"]
         prompt = "\n\n".join(
             part.strip()
-            for part in (self.common_context, self.prompt_template.format(**fields))
+            for part in (
+                self.common_context,
+                self.prompt_template.format(**fields),
+                self.adaptive_grasp_plugin.render_prompt()
+                if getattr(self.adaptive_grasp_plugin, "enabled", False) else "",
+            )
             if part and part.strip()
         )
         self.last_prompt = prompt
@@ -306,11 +514,42 @@ class DualControllerAgent:
             for side in SIDES
         }
         wrists = [wrist_left_image, wrist_right_image]
+        self.last_media = image_manifest(
+            ["agentview", "wrist_left", "wrist_right"], [agentview_image, *wrists]
+        )
+        if self.view_guidance is not None:
+            with measure_requests() as policy_timing:
+                resolved = complete_reference_decision(
+                    self.client, prompt, self.tokens_by_side, agentview_image, wrists,
+                    cot=self.cot_mode, debug=debug,
+                    grasp_observations=self.visual_grasp_recovery,
+                )
+            timings["policy"] = policy_timing
+            resolved.payload["timings"] = timings
+            self.last_prompt = resolved.prompt
+            resolved.payload["view_guidance"] = self.view_guidance.metadata()
+            if depth_evidence is not None:
+                resolved.payload["depth_evidence"] = depth_evidence
+            if self.visual_grasp_recovery:
+                resolved.payload["grasp_checks"] = checked
+            if self.visual_grasp_recovery or depth_evidence is not None:
+                resolved.payload["policy_latency_s"] = resolved.payload.get("latency_s")
+                resolved.payload["latency_s"] = time.monotonic() - started
+            return DualDecision(
+                tokens=resolved.tokens, reasoning=resolved.reasoning, raw_text=resolved.raw_text,
+                payload=resolved.payload, reference_views=resolved.views,
+            )
         if self.cot_mode:
             return self._decide_cot(prompt, agentview_image, wrists, fallback, debug)
         return self._decide_json(prompt, agentview_image, wrists, fallback, debug)
 
     # -- decision paths --------------------------------------------------------
+    def _recover_tokens(self, text: str) -> dict[str, str] | None:
+        tokens = recover_dual_tokens(text, self.tokens)
+        if tokens and all(token in self.tokens_by_side[side] for side, token in tokens.items()):
+            return tokens
+        return None
+
     def _views_from_payload(self, payload: dict[str, Any]) -> dict[str, Optional[str]]:
         if self.view_select_plugin is None:
             return {}
@@ -342,7 +581,7 @@ class DualControllerAgent:
                 json_prompt,
                 agentview,
                 wrist_image=wrists,
-                schema=_dual_decision_schema(self.view_select_plugin),
+                schema=_dual_decision_schema(self.view_select_plugin, self.tokens, self.tokens_by_side),
                 max_tokens=None,
                 temperature=0.0,
                 chat_template_kwargs=TOKEN_CHAT_TEMPLATE_KWARGS,
@@ -352,11 +591,11 @@ class DualControllerAgent:
             if not isinstance(payload, dict):
                 raise RuntimeError(f"Dual decision JSON missing object: {response.raw_text!r}")
             tokens = {side: str(payload.get(side, "")).strip() for side in SIDES}
-            invalid = [s for s, t in tokens.items() if t not in DUAL_ARM_TOKENS]
+            invalid = [s for s, t in tokens.items() if t not in self.tokens_by_side[s]]
             if invalid:
                 raise RuntimeError(
                     f"Dual decision has invalid tokens {tokens!r}; "
-                    f"allowed: {list(DUAL_ARM_TOKENS)}"
+                    f"allowed: {list(self.tokens)}"
                 )
             reasoning = str(payload.get("reasoning") or "").strip()
             views = self._views_from_payload(payload)
@@ -375,7 +614,7 @@ class DualControllerAgent:
             )
         except RuntimeError as exc:
             raw = str(getattr(exc, "raw_text", "") or exc)
-            recovered = recover_dual_tokens(raw)
+            recovered = self._recover_tokens(raw)
             if recovered:
                 return DualDecision(
                     tokens=recovered,
@@ -408,7 +647,7 @@ class DualControllerAgent:
             debug=debug,
         )
         raw_text = response.raw_text or ""
-        tokens = recover_dual_tokens(raw_text)
+        tokens = self._recover_tokens(raw_text)
         if tokens:
             payload = dict(response.payload)
             payload["cot"] = True
@@ -432,7 +671,7 @@ class DualControllerAgent:
                 + "else:\n"
                 + final_line
                 + "\nAllowed actions: "
-                + ", ".join(DUAL_ARM_TOKENS),
+                + ", ".join(self.tokens),
                 agentview,
                 wrist_image=wrists,
                 max_tokens=None,
@@ -440,7 +679,7 @@ class DualControllerAgent:
                 chat_template_kwargs=TOKEN_CHAT_TEMPLATE_KWARGS,
                 debug=debug,
             )
-            tokens = recover_dual_tokens(retry.raw_text or "")
+            tokens = self._recover_tokens(retry.raw_text or "")
             if tokens:
                 return DualDecision(
                     tokens=tokens,

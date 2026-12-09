@@ -150,6 +150,19 @@ The full walkthroughs are in [docs/franka.md](docs/franka.md) and
 [docs/piper.md](docs/piper.md); simulators in
 [docs/simulators.md](docs/simulators.md).
 
+For Linker dual-arm motion rejection and mock regression checks, see
+[docs/linker_motion_guard.md](docs/linker_motion_guard.md).
+For camera direction profiles, reference-view reporting and offline calibration checks, see
+[docs/linker_view_guidance.md](docs/linker_view_guidance.md).
+Calibrated stereo measurements and the continuous depth dashboard for Linker
+are described in [docs/linker_calibrated_depth.md](docs/linker_calibrated_depth.md).
+For a callable LinkerGrasp skill selected by the stage controller, see
+[docs/linkergrasp_skill.md](docs/linkergrasp_skill.md).
+Left O6 adaptive grasping with right hardware disabled uses
+`configs/robot_linker_durian_left_adaptive.yaml` in unified mode B.
+For a left-only durian pick/place trial using the recorded left-hand grasp while
+the right hand is unavailable, see [the left-only profile](docs/linker_pick_place_poses.md#left-only-durian-trial).
+
 ### 4. Repository layout
 
 | Path | What it is |

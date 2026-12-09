@@ -12,6 +12,7 @@ from typing import Any, Optional, Sequence
 import requests
 
 from core.record.images import image_to_data_url
+from core.vlm.request_control import check_cancelled, http_attempt, retry_wait
 
 # Rate-limit / transient-error retry defaults (e.g. Gemini free-tier RPM 429s). The
 # client retries 429 and 5xx with exponential backoff, honouring a Retry-After header or
@@ -204,7 +205,9 @@ class VLMClient:
             # Default wait is exponential backoff, capped at retry_max_delay_s.
             wait = min(delay, self.retry_max_delay_s)
             try:
-                resp = self.session.post(url, json=payload, timeout=self.timeout_s)
+                with http_attempt(attempt):
+                    resp = self.session.post(url, json=payload, timeout=self.timeout_s)
+                check_cancelled()
             except requests.ConnectionError as exc:
                 last = f"request error: {exc}"  # network/tunnel hiccup -> retry
                 if "localhost" in self.base_url or "127.0.0.1" in self.base_url:
@@ -264,7 +267,7 @@ class VLMClient:
                 f"[vlm] rate-limited/transient ({' '.join(last.split())[:160]}); "
                 f"retry {attempt + 1}/{self.max_retries} in {wait:.1f}s"
             )
-            time.sleep(wait)
+            retry_wait(wait)
             delay = min(delay * 2, self.retry_max_delay_s)
         raise RuntimeError(
             f"VLM chat completion failed after {self.max_retries} retries: {last}"
@@ -623,6 +626,14 @@ class VLMClient:
         wrist_label: Optional[str] = "Image B: wrist RGB",
         image_detail: Optional[str] = None,
     ) -> VLMResponse:
+        if schema is not None and self._is_hosted():
+            # Hosted/relay JSON-object mode preserves JSON syntax, not guided_json
+            # field names. Put the full contract in the actual model input too.
+            # Callers must still validate semantics before using the result.
+            prompt += (
+                "\nRequired JSON output schema (use these exact field names and types):\n"
+                + json.dumps(schema, ensure_ascii=False, allow_nan=False)
+            )
         content = _message_content(
             prompt,
             agentview_image,
@@ -860,7 +871,9 @@ def _parse_json_object(raw_text: str) -> dict[str, Any]:
     if isinstance(value, dict):
         return value
     if value is not None:
-        raise RuntimeError(f"VLM returned JSON that is not an object: {original_text!r}")
+        raise VLMParseError(
+            f"VLM returned JSON that is not an object: {original_text!r}", raw_text=original_text
+        )
 
     decoder = json.JSONDecoder()
     candidates: list[dict[str, Any]] = []

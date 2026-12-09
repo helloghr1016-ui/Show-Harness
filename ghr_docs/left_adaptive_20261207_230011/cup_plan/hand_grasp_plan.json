@@ -1,0 +1,74 @@
+{
+  "schema": "show-harness/o6-left-grasp-plan/v1",
+  "robot": "o6",
+  "hand_side": "left",
+  "planning_method": "mirrored_rgbd_hug_left_dexpilot",
+  "retarget_backend": "dexpilot",
+  "candidate_count": 1,
+  "candidate_id": "candidate_000",
+  "camera_frame": "clawbot_cam_waist_color_frame_left",
+  "palm_frame": "lh_hand_base_link",
+  "length_unit": "m",
+  "joint_unit": "rad",
+  "transform_convention": "T_target_source maps column vectors",
+  "T_camera_palm_grasp": [
+    [
+      0.9840911134599015,
+      -0.14821269971848489,
+      -0.09796772964302178,
+      0.07681098580360413
+    ],
+    [
+      0.02847622921275195,
+      0.6758743378214488,
+      -0.7364665531062775,
+      -0.04885371401906009
+    ],
+    [
+      0.17536757048859639,
+      0.7219604387475651,
+      0.6693424684751078,
+      0.48109102249145497
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "joint_names": [
+    "lh_index_mcp_pitch",
+    "lh_index_dip",
+    "lh_middle_mcp_pitch",
+    "lh_middle_dip",
+    "lh_pinky_mcp_pitch",
+    "lh_pinky_dip",
+    "lh_ring_mcp_pitch",
+    "lh_ring_dip",
+    "lh_thumb_cmc_yaw",
+    "lh_thumb_cmc_pitch",
+    "lh_thumb_ip"
+  ],
+  "grasp_qpos_rad": [
+    0.6725051999092102,
+    0.5985296368598938,
+    0.7382819056510925,
+    0.6570709347724915,
+    0.808210551738739,
+    0.7193074226379395,
+    0.7803348898887634,
+    0.6944980621337891,
+    1.000106692314148,
+    0.19020478427410126,
+    0.4355689585208893
+  ],
+  "arm_motion_planned": false,
+  "hardware_commands_generated": false,
+  "gradient_guidance": {
+    "strength": 0,
+    "reason": "upstream mirrored left-hand pipeline"
+  },
+  "source_retarget": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/left_candidates/candidate_000/retarget_joints.npz",
+  "source_geometry": "/home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/left_candidates/candidate_000/left_geometry.npz"
+}

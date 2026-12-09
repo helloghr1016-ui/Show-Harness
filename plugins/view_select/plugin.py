@@ -1,39 +1,10 @@
-"""Multi-view action selection: the guiding view picks each move's motion frame.
+"""Legacy view-driven choice between base and tool-heading motion frames.
 
-The dual rig has two motion frames with opposite strengths. ``base`` executes MV_*
-as AgentView-aligned vectors, so the front-view guidance (rule B) is exact but the
-wrist-view guidance (rule A) drifts once an arm is yawed (the dual begin poses are
-yawed +/-45 deg). Static ``motion_frame: wrist`` is the mirror image: rule A becomes
-exact, and rule B needs the :class:`~plugins.wrist_frame.plugin.WristFramePlugin` prompt
-rewrite. Neither static choice fits a whole episode -- grasping wants the wrist
-frame, search/transport/placement want the base frame.
-
-This tool makes the choice per arm, per step, by the VLM itself: the dual controller
-already decides which view is the "primary guide" (rule A wrist vs rule B front), so
-the output contract asks it to REPORT that choice, and the runner executes that arm's
-move in the frame that realizes the chosen view's directions exactly:
-
-    WRIST (rule A) -> ``wrist`` frame     FRONT (rule B) -> ``base`` frame
-
-No prompt-direction rewrites are needed: the dual prompt stays in the base
-convention, where rule B's image-edge lines are exact under base-frame execution and
-rule A's wrist-image lines (as adapted by the ego swap, a camera-orientation
-property) are exact under wrist-frame execution -- at any yaw, on either arm.
-``motion_frame`` must therefore stay ``base``; ``run_real_dual`` refuses the
-combination with ``wrist``, whose rule-B prompt rewrite would contradict the
-base-frame execution of FRONT-guided moves.
-
-Contract additions (rendered only when enabled; disabled -> every method returns its
-empty value and the pipeline is byte-identical to today):
-
-  * JSON mode: per-arm ``left_view`` / ``right_view`` fields ("WRIST" | "FRONT"),
-    enforced by the guided-decoding schema.
-  * CoT mode: the FINAL line carries the view per arm: ``FINAL: LEFT=<ACTION>@<VIEW>
-    RIGHT=<ACTION>@<VIEW>``.
-
-A missing/unparseable view (degraded output, strict-retry salvage) maps to no
-override, so that move falls back to the controller's configured frame -- exactly
-the pre-tool behavior.
+FRONT -> base; WRIST -> tool heading projected into the horizontal plane.
+This is not a calibrated camera transform: the wrist optical axes, target depth,
+and pitch/roll must be validated separately. Linker's explicit front-base profile
+rejects this plugin and records reference views without switching execution frames.
+The legacy missing-view fallback is retained for other hardware.
 """
 from __future__ import annotations
 
@@ -46,7 +17,7 @@ VIEW_TOKENS = (VIEW_WRIST, VIEW_FRONT)
 
 _SIDES = ("left", "right")
 
-# Guiding view -> the motion frame that executes that view's directions exactly.
+# Legacy view -> motion frame; optical alignment must be validated for the rig.
 _FRAME_BY_VIEW = {VIEW_WRIST: "wrist", VIEW_FRONT: "base"}
 
 # Per-side recovery of the view from free text, covering both emit styles:

@@ -1,0 +1,29 @@
+# Copy to linker_depth.yaml and fill in local paths after the offline audit passes.
+# Use with configs/robot_linker_pick_place_depth.yaml, unified mode B.
+calibrated_depth:
+  enabled: true
+  export_dir: /path/to/calibration_export
+  validation_path: /path/to/projection_audit.json
+  camera_profile: /path/to/station/camera_profile.json
+  extrinsic_frame: rectified_left
+  compute_width: 640
+  min_depth_m: 0.12
+  max_depth_m: 1.2
+  max_pair_skew_s: 0.005
+  max_age_s: 0.5
+  capture_timeout_s: 1.0
+  close_height_tolerance_m: 0.025
+  # Continuous depth maps in the rollout window. --no-show also disables this work.
+  preview_enabled: true
+  preview_fps: 1.0  # Target full three-camera sweeps/s; actual rate depends on inference.
+  # Optional: use the installed Luban FoundationStereo backend in its own environment.
+  # It is never imported into the robot process (both projects have a core package).
+  matcher: sgbm
+  # matcher: foundation_stereo
+  # foundation_python: /path/to/robot_perception/bin/python
+  # foundation_module: /path/to/luban_framework/src/perception/perception/robot_perception/stereo_depth.py
+  # foundation_source: /path/to/luban_framework/src/perception/third_party/robot_perception/FoundationStereo
+  # foundation_checkpoint: /path/to/models/foundation_stereo/23-51-11
+  # foundation_valid_iters: 16
+  # foundation_startup_timeout_s: 180
+  # foundation_timeout_s: 60

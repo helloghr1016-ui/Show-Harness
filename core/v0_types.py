@@ -84,6 +84,8 @@ class V0Config:
     gripper_settle_steps: int = 1
     recover_descend_steps: int = 1
     controller_prompt_log_every: int = 20
+    # Dual runner: initial blocked step plus subsequent decisions without recovery.
+    max_blocked_steps: int = 4
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "V0Config":
@@ -96,6 +98,7 @@ class V0Config:
             controller_prompt_log_every=int(
                 data.get("controller_prompt_log_every", 20)
             ),
+            max_blocked_steps=max(1, int(data.get("max_blocked_steps", 4))),
         )
 
 

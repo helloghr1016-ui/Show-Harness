@@ -16,6 +16,9 @@ If height > {high_cm} cm, MV_DOWN first.
 [hint_holding]
 Holding an object: lift until clear of the table; descend only to place.
 
+[hint_hand_gesture]
+Hand gesture status does not verify a grasp. Use the stage and images to judge whether to lift, carry or place; do not descend based on height alone.
+
 [descend_stall]
 Last MV_DOWN lowered {moved_cm} of {commanded_cm} cm -> already in contact, do NOT MV_DOWN again
 

@@ -36,9 +36,10 @@ from typing import Any, Optional
 import numpy as np
 
 import core.ui.console as console
-from core.action_units import MOVE_ATOMS, ROTATE_ATOMS
+from core.action_units import MOVE_ATOMS, ROTATE_ATOMS, TILT_ATOMS
 from interpreters.franka_atomic_controller import AtomicStepResult, FrankaAtomicController
 from core.runners.preemption import InterruptibleDecider
+from core.record.motion import motion_record
 from core.record.episode_logger import EpisodeLogger, status_flags
 from core.franka.franka_session import FrankaSession
 from core.record.images import to_uint8_hwc
@@ -53,6 +54,7 @@ GRIPPER_TOKENS = (GRASP_TOKEN, RELEASE_TOKEN)
 # Explicit "hold this step" (a DAGGER STILL intent): no controller call, the arm
 # keeps its setpoint. Never emitted by the single-arm VLM controller.
 STILL_TOKEN = "STILL"
+
 NO_DIRECTION = "NONE"
 RECENT_MOVES_MAX = 3
 # Move-memory label for a just-failed (empty) GRASP, so the controller's "after an empty
@@ -146,6 +148,8 @@ class RealEpisodeRunner:
         recent_moves: list[str] = []
         current_direction: Optional[str] = None
         recovery_note = ""
+        reference_rejections = 0
+        view_hold_steps = 0
         # Action-ablation blind review: the frame captured BEFORE the last executed
         # direction token, and that token. Valid for exactly one step; anything else
         # in between (recovery, STILL, gripper actions) clears it so a scene change
@@ -160,11 +164,11 @@ class RealEpisodeRunner:
         self._t0 = time.monotonic()
         self._last_vlm_ms = None
 
-        # Start from a known, open-gripper state. The controller is already synced
-        # (and the Z floor locked) by the caller before the rollout begins.
-        self.controller.step(RELEASE_TOKEN)
-
         try:
+            # Start from a known, open-gripper state. The controller is already synced
+            # (and the Z floor locked) by the caller before the rollout begins. Inside
+            # the try so a refused hand change still runs the logger's finally.
+            self.controller.step(RELEASE_TOKEN)
             obs = self.session.get_observation()
             agentview, wrist = self._images(obs)
             if self.planner is not None:
@@ -258,6 +262,9 @@ class RealEpisodeRunner:
 
                 # Per-subgoal step cap: abandon this stage and move to the next one.
                 if subgoal_step >= self.config.max_subgoal_steps:
+                    if reference_rejections or view_hold_steps:
+                        end_reason = "view_guidance_stage_cap_exceeded"
+                        break
                     current_index += 1
                     if current_index >= len(subgoals):
                         end_reason = "subgoal_step_cap_exceeded"
@@ -424,7 +431,8 @@ class RealEpisodeRunner:
                     every = int(
                         getattr(self.config, "controller_prompt_log_every", 0) or 0
                     )
-                    if every > 0 and step_idx % every == 0:
+                    if (not getattr(self.controls.controller, "view_guidance", None)
+                            and every > 0 and step_idx % every == 0):
                         controller = getattr(self.controls, "controller", None)
                         prompt_text = getattr(controller, "last_prompt", "")
                         if prompt_text:
@@ -433,6 +441,21 @@ class RealEpisodeRunner:
                                 prompt_text,
                                 media=getattr(controller, "last_media", None),
                             )
+
+                view_rejection = ((response.payload or {}).get("view_rejections") or {}).get("decision") if response else None
+                if view_rejection:
+                    token = STILL_TOKEN
+                    reference_rejections += 1
+                elif human_kind is not None or token != STILL_TOKEN:
+                    reference_rejections = 0
+                elif reference_rejections:
+                    reference_rejections += 1
+
+                if (response is not None and getattr(self.controls.controller, "view_guidance", None)
+                        and token == STILL_TOKEN and subgoal.motion.upper() != "WAIT"):
+                    view_hold_steps += 1
+                else:
+                    view_hold_steps = 0
 
                 # Remember this step's wrist-visibility judgment so the NEXT step's
                 # affordance premark knows whether to track the dot on the wrist frame.
@@ -516,7 +539,7 @@ class RealEpisodeRunner:
                     recent_moves.insert(0, GRASP_TOKEN)
                     del recent_moves[self.recent_moves_max:]
                     current_direction = None
-                elif token in ROTATE_ATOMS:
+                elif token in ROTATE_ATOMS + TILT_ATOMS:
                     recent_moves.insert(0, token)
                     del recent_moves[self.recent_moves_max:]
                     current_direction = None
@@ -584,6 +607,14 @@ class RealEpisodeRunner:
                     record=record,
                 )
                 self._write_action_table(step_idx)
+                if response is not None and getattr(self.controls.controller, "view_guidance", None):
+                    self.logger.save_controller_prompt(
+                        step_idx, self.controls.controller.last_prompt, media=self.controls.controller.last_media
+                    )
+                    self.logger.log_debug_payload(step_idx, response.payload)
+                if max(reference_rejections, view_hold_steps) >= max(1, int(getattr(self.config, "max_blocked_steps", 4))):
+                    end_reason = "view_guidance_needs_intervention"
+                    break
 
                 if plan_complete:
                     success = True
@@ -876,6 +907,16 @@ class RealEpisodeRunner:
             "w": round(float(obs.get("gripper_width", 0.0)), 5),
             "grip": "CLOSED" if gripper_closed else "OPEN",
         }
+        record.update(motion_record(obs, result, self.controller))
+        if "image_metadata" in obs:
+            record["image_metadata"] = obs["image_metadata"]
+        if response is not None and (response.payload or {}).get("view_guidance"):
+            payload = response.payload
+            record["model_act"] = payload["model_tokens"].get("decision")
+            record["reference_view"] = payload["reference_views"].get("decision")
+            record["reference_rejection"] = payload["view_rejections"].get("decision")
+            record["view_guidance"] = payload["view_guidance"]
+            record["request_media"] = self.controls.controller.last_media
         if human_kind is not None:
             # DAGGER: this step's token came from the operator, not the model.
             record["src"] = "human"

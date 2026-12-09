@@ -1,0 +1,340 @@
+{
+  "run": "rollouts/real/Relay-CoT-dual/1202/task_0/16-25-19",
+  "summary": {
+    "success": false,
+    "steps": 28,
+    "end_reason": "view_guidance_needs_intervention",
+    "unresolved_motion": {}
+  },
+  "steps": [
+    {
+      "step": 18,
+      "act": "RELEASE",
+      "model_act": null,
+      "src": "human",
+      "actual_delta_m": [
+        -2.640920927499124e-07,
+        1.9166515080604185e-07,
+        3.837235412751383e-08
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "OPEN",
+        "hand_primitive": "open",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": null,
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null
+    },
+    {
+      "step": 19,
+      "act": "MV_RIGHT",
+      "model_act": null,
+      "src": "human",
+      "actual_delta_m": [
+        -3.491804037369928e-05,
+        -0.01993126363617581,
+        3.215730162470232e-05
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "OPEN",
+        "hand_primitive": "open",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": null,
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null
+    },
+    {
+      "step": 20,
+      "act": "MV_RIGHT",
+      "model_act": null,
+      "src": "human",
+      "actual_delta_m": [
+        -3.847567529730034e-05,
+        -0.019926115638507602,
+        3.6101388007636626e-05
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "OPEN",
+        "hand_primitive": "open",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": null,
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null
+    },
+    {
+      "step": 21,
+      "act": "MV_RIGHT",
+      "model_act": null,
+      "src": "human",
+      "actual_delta_m": [
+        -4.359296930622758e-05,
+        -0.01991778396164018,
+        3.971620916437546e-05
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "OPEN",
+        "hand_primitive": "open",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": null,
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null
+    },
+    {
+      "step": 22,
+      "act": "GRASP",
+      "model_act": null,
+      "src": "human",
+      "actual_delta_m": [
+        -7.051431889060211e-06,
+        -2.585555540279838e-06,
+        -1.242413852381441e-05
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": null,
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null
+    },
+    {
+      "step": 23,
+      "act": "MV_UP",
+      "model_act": "MV_UP",
+      "src": "model",
+      "actual_delta_m": [
+        3.857782811705901e-05,
+        -2.1581114834523518e-05,
+        0.009932191263847312
+      ],
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": {
+        "observation": "CONTACT",
+        "source": "policy_and_independent_temporal_visual_assessment",
+        "note": "One small verification lift; reassess retention next.",
+        "retries": 0,
+        "descent_commanded_m": 0.09,
+        "probe_completed": true,
+        "retention_verified": false,
+        "independent_check": "CONTACT",
+        "independent_reason": "The durian remains on the table to the right of the tray in A, C and E. Its slight rightward shift in E is too small to establish that it followed the hand. The fingers are spread in B and D; in E and F they close around opposite sides of the fruit, with no visible lift.",
+        "retry_adjustment": "UNKNOWN",
+        "needs_correction": false,
+        "needs_lowering": false,
+        "step_override_m": 0.01,
+        "retry_below_z": null,
+        "failure_reason": ""
+      },
+      "view_hold_steps": null,
+      "reference_rejection": null,
+      "blocked": null,
+      "check_evidence": {
+        "finger_relation": "ENCLOSED",
+        "object_motion": "UNCLEAR",
+        "reason": "The durian remains on the table to the right of the tray in A, C and E. Its slight rightward shift in E is too small to establish that it followed the hand. The fingers are spread in B and D; in E and F they close around opposite sides of the fruit, with no visible lift.",
+        "retry_adjustment": "UNKNOWN",
+        "support": "SUPPORTED"
+      },
+      "view_rejections": {},
+      "decision_attempts": 1
+    },
+    {
+      "step": 24,
+      "act": "STILL",
+      "model_act": "STILL",
+      "src": "model",
+      "actual_delta_m": null,
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": {
+        "observation": "UNKNOWN",
+        "source": "policy_and_independent_temporal_visual_assessment",
+        "note": "",
+        "retries": 0,
+        "descent_commanded_m": 0.09,
+        "probe_completed": true,
+        "retention_verified": false,
+        "independent_check": "UNKNOWN",
+        "independent_reason": "The tray stays fixed from C to E, while the yellow fruit shifts slightly upward in the image with the right fingers. The fingers are open in B but wrap around opposite sides of the fruit in D and F. No clear gap between the fruit and the tabletop is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "needs_correction": false,
+        "needs_lowering": false,
+        "step_override_m": null,
+        "retry_below_z": null,
+        "failure_reason": ""
+      },
+      "view_hold_steps": 1,
+      "reference_rejection": null,
+      "blocked": null,
+      "check_evidence": {
+        "finger_relation": "ENCLOSED",
+        "object_motion": "FOLLOWED",
+        "reason": "The tray stays fixed from C to E, while the yellow fruit shifts slightly upward in the image with the right fingers. The fingers are open in B but wrap around opposite sides of the fruit in D and F. No clear gap between the fruit and the tabletop is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "support": "UNCLEAR"
+      },
+      "view_rejections": {},
+      "decision_attempts": 1
+    },
+    {
+      "step": 25,
+      "act": "STILL",
+      "model_act": "STILL",
+      "src": "model",
+      "actual_delta_m": null,
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": {
+        "observation": "UNKNOWN",
+        "source": "policy_and_independent_temporal_visual_assessment",
+        "note": "",
+        "retries": 0,
+        "descent_commanded_m": 0.09,
+        "probe_completed": true,
+        "retention_verified": false,
+        "independent_check": "UNKNOWN",
+        "independent_reason": "The open fingers in B flank the durian and are curled around opposite sides in D and F. Relative to the tray, the durian shifts slightly from A to C, but the C-to-E change is too small to establish that it followed the last hand movement. No clear gap under the fruit is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "needs_correction": false,
+        "needs_lowering": false,
+        "step_override_m": null,
+        "retry_below_z": null,
+        "failure_reason": ""
+      },
+      "view_hold_steps": 2,
+      "reference_rejection": null,
+      "blocked": null,
+      "check_evidence": {
+        "finger_relation": "ENCLOSED",
+        "object_motion": "UNCLEAR",
+        "reason": "The open fingers in B flank the durian and are curled around opposite sides in D and F. Relative to the tray, the durian shifts slightly from A to C, but the C-to-E change is too small to establish that it followed the last hand movement. No clear gap under the fruit is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "support": "UNCLEAR"
+      },
+      "view_rejections": {},
+      "decision_attempts": 1
+    },
+    {
+      "step": 26,
+      "act": "STILL",
+      "model_act": "STILL",
+      "src": "model",
+      "actual_delta_m": null,
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": {
+        "observation": "UNKNOWN",
+        "source": "policy_and_independent_temporal_visual_assessment",
+        "note": "",
+        "retries": 0,
+        "descent_commanded_m": 0.09,
+        "probe_completed": true,
+        "retention_verified": false,
+        "independent_check": "UNKNOWN",
+        "independent_reason": "The right fingers are open in B and bracket opposite sides of the durian in D and F. From C to E the durian remains just right of the tray, with too little visible displacement to confirm it followed the hand. No clear gap is visible beneath it.",
+        "retry_adjustment": "UNKNOWN",
+        "needs_correction": false,
+        "needs_lowering": false,
+        "step_override_m": null,
+        "retry_below_z": null,
+        "failure_reason": ""
+      },
+      "view_hold_steps": 3,
+      "reference_rejection": null,
+      "blocked": null,
+      "check_evidence": {
+        "finger_relation": "ENCLOSED",
+        "object_motion": "UNCLEAR",
+        "reason": "The right fingers are open in B and bracket opposite sides of the durian in D and F. From C to E the durian remains just right of the tray, with too little visible displacement to confirm it followed the hand. No clear gap is visible beneath it.",
+        "retry_adjustment": "UNKNOWN",
+        "support": "UNCLEAR"
+      },
+      "view_rejections": {},
+      "decision_attempts": 1
+    },
+    {
+      "step": 27,
+      "act": "STILL",
+      "model_act": "STILL",
+      "src": "model",
+      "actual_delta_m": null,
+      "hand_feedback": {
+        "gripper_state_source": "hand_gesture",
+        "gripper_command_name": "CLOSED",
+        "hand_primitive": "named_pose:grasp_durian",
+        "hand_action_status": "completed",
+        "object_grasp_state": "unverified"
+      },
+      "visual_grasp": {
+        "observation": "UNKNOWN",
+        "source": "policy_and_independent_temporal_visual_assessment",
+        "note": "",
+        "retries": 0,
+        "descent_commanded_m": 0.09,
+        "probe_completed": true,
+        "retention_verified": false,
+        "independent_check": "UNKNOWN",
+        "independent_reason": "From C to E the yellow fruit shifts slightly upward relative to the stationary tray along with the right fingers. In D and F it stays seated between the opposing curled fingers, unlike the open finger position in B. No clear gap under the fruit is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "needs_correction": false,
+        "needs_lowering": false,
+        "step_override_m": null,
+        "retry_below_z": null,
+        "failure_reason": ""
+      },
+      "view_hold_steps": 4,
+      "reference_rejection": null,
+      "blocked": null,
+      "check_evidence": {
+        "finger_relation": "ENCLOSED",
+        "object_motion": "FOLLOWED",
+        "reason": "From C to E the yellow fruit shifts slightly upward relative to the stationary tray along with the right fingers. In D and F it stays seated between the opposing curled fingers, unlike the open finger position in B. No clear gap under the fruit is visible.",
+        "retry_adjustment": "UNKNOWN",
+        "support": "UNCLEAR"
+      },
+      "view_rejections": {},
+      "decision_attempts": 1
+    }
+  ]
+}

@@ -1,0 +1,106 @@
+{
+  "run": "rollouts/real/Relay-CoT-dual/1130/task_0/14-44-47",
+  "pixel_origin": "top-left; v increases downward",
+  "method": "Largest connected component in x >= 150 using OpenCV HSV range [18,110,90] to [38,255,255]. Approximate visible yellow region, not a calibrated 3D object center. Source frames are 256x256.",
+  "comparisons": [
+    {
+      "before_frame": 35,
+      "after_frame": 36,
+      "description": "Step 35: MV_FWD | TCP X +0.021 m",
+      "frames": [
+        {
+          "index": 35,
+          "last_completed_tcp_xyz_m": [
+            0.22,
+            -0.371,
+            -0.218
+          ],
+          "yellow_component_centroid_uv_px": [
+            235.02,
+            97.23
+          ],
+          "yellow_component_area_px": 727
+        },
+        {
+          "index": 36,
+          "last_completed_tcp_xyz_m": [
+            0.241,
+            -0.372,
+            -0.219
+          ],
+          "yellow_component_centroid_uv_px": [
+            233.66,
+            90.63
+          ],
+          "yellow_component_area_px": 721
+        }
+      ]
+    },
+    {
+      "before_frame": 59,
+      "after_frame": 63,
+      "description": "Steps 59-62: MV_BACK x4 | TCP X -0.080 m",
+      "frames": [
+        {
+          "index": 59,
+          "last_completed_tcp_xyz_m": [
+            0.307,
+            -0.336,
+            -0.242
+          ],
+          "yellow_component_centroid_uv_px": [
+            210.21,
+            79.12
+          ],
+          "yellow_component_area_px": 562
+        },
+        {
+          "index": 63,
+          "last_completed_tcp_xyz_m": [
+            0.227,
+            -0.336,
+            -0.242
+          ],
+          "yellow_component_centroid_uv_px": [
+            214.53,
+            102.0
+          ],
+          "yellow_component_area_px": 553
+        }
+      ]
+    },
+    {
+      "before_frame": 73,
+      "after_frame": 74,
+      "description": "Step 73: MV_BACK | TCP X -0.019 m",
+      "frames": [
+        {
+          "index": 73,
+          "last_completed_tcp_xyz_m": [
+            0.172,
+            -0.338,
+            -0.244
+          ],
+          "yellow_component_centroid_uv_px": [
+            212.47,
+            127.14
+          ],
+          "yellow_component_area_px": 466
+        },
+        {
+          "index": 74,
+          "last_completed_tcp_xyz_m": [
+            0.153,
+            -0.338,
+            -0.244
+          ],
+          "yellow_component_centroid_uv_px": [
+            213.31,
+            133.3
+          ],
+          "yellow_component_area_px": 468
+        }
+      ]
+    }
+  ]
+}

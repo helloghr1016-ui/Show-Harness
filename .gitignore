@@ -50,6 +50,10 @@ prompts/v1/
 prompts/v2/
 configs/site/franka.yaml
 configs/site/piper_arms.yaml
+configs/site/linker.yaml
+configs/site/linker_pick_place.yaml
+configs/site/linker_depth.yaml
+configs/site/linkergrasp.yaml
 configs/backends/
 configs/experiments/
 release/leakcheck.internal-patterns

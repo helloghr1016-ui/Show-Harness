@@ -42,7 +42,7 @@ Return a JSON plan with one ordered stage track PER ARM. The two tracks execute 
    giver:    `PRESENT` (carry the object until it appears in the RECEIVER's wrist view, then hold) -> `WAIT` (hold still while the receiver grasps) -> `RELEASE` -> `RETREAT`
    receiver: `WAIT` (until the object appears in ITS OWN wrist view) -> `GRASP` (the object's FREE end, away from the giver's fingers) -> then carry on with the task
 -SHARED SMALL DESTINATION: when both arms deliver to the same small destination, SERIALIZE the deliveries -- before the second arm's move-to-destination stage, insert a `WAIT` stage whose completion is that the first object is finished
--Never plan both grippers onto the same small object at the same time unless the task requires it (handover, folding cloth together)
+-Never plan both grippers onto the same small object at the same time unless the task requires it (handover, folding cloth together){gesture}
 
 4. Affordance Selection
 

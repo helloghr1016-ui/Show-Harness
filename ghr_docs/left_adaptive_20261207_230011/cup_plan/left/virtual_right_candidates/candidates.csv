@@ -1,0 +1,2 @@
+rank,candidate,seed,status,total_score,tip_surface_mean_m,tip_surface_best3_mean_m,tip_surface_min_m,tip_surface_max_m,contact_finger_count,palm_surface_min_m,mesh_surface_min_m,visible_surface_rejection_penalty,thumb_index_distance_m,hug_inference_ms,canonical_to_retarget_max_error
+1,candidate_000,0,success,0.0,0.013586501590907574,0.010326503776013851,0.005754517391324043,0.020873643457889557,4,0.010557957252384965,0.0005324844185292032,0.0,0.09124187380075455,823.2285371050239,8.305344550985083e-09

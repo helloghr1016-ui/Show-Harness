@@ -243,10 +243,17 @@ class EpisodeLogger:
         lines.append(f"#   [{len(media)}] text        <- the prompt body below")
         return lines
 
-    # camera name -> (directory attribute, note). A note means the saved PNG is NOT a
-    # byte-for-byte copy of what was sent, so the digest cannot be checked against it: the
-    # dual-arm logger stores the two wrists side by side in ONE png (see log_step), while the
-    # request sends them as two separate images.
+    def save_grasp_check(self, step_idx: int, side: str, check: dict) -> None:
+        """Log the independent verifier's exact historical/current images and text."""
+        folder = self.run_dir / "grasp_checks"
+        folder.mkdir(parents=True, exist_ok=True)
+        lines = [f"# step {step_idx:04d} {side} independent grasp check"]
+        lines += self._render_media_header(step_idx, check.get("media", []))
+        lines += ["", check.get("prompt", ""), "", f"# result: {check.get('state')}",
+                  f"# reason: {check.get('reason', '')}", check.get("raw_text", "")]
+        (folder / f"{step_idx:04d}_{side}.txt").write_text("\n".join(lines), encoding="utf-8")
+
+    # Composite wrists are verified against their corresponding saved half.
     _CAMERA_SOURCES: dict[str, tuple[str, str]] = {
         "agentview": ("agentview_dir", ""),
         "wrist": ("wrist_dir", ""),
@@ -265,22 +272,20 @@ class EpisodeLogger:
         label = "t" if t_offset == 0 else f"t{t_offset:+d}"
         digest = frame.get("sha1", "?")
         shape = "x".join(str(d) for d in frame.get("shape", []))
-        # With a note the stored png is a composite, so a digest comparison would always
-        # "fail" for a reason that is not a defect -- say what it is instead of crying wolf.
-        if note:
-            status = note
-        elif not path.exists() and t_offset == 0 and src_step not in self._logged_steps:
+        if not path.exists() and t_offset == 0 and src_step not in self._logged_steps:
             # The runner saves this prompt mid-step, before log_step writes the frame. Not a
             # missing file -- it simply does not exist YET. (It stays missing only if the step
             # ends early, e.g. a DONE token breaks the loop before log_step.) Only the CURRENT
             # frame can be pending; a past frame that is absent is genuinely absent.
             status = "pending: written later in this step"
+        elif note == "unknown camera":
+            status = note
         else:
-            status = self._verify_saved_frame(path, digest)
+            status = self._verify_saved_frame(path, digest, camera=camera, shape=frame.get("shape"))
         return f"{label:<5} sha1={digest}  {shape:<12} {rel}  [{status}]"
 
     @staticmethod
-    def _verify_saved_frame(path: Path, digest: str) -> str:
+    def _verify_saved_frame(path: Path, digest: str, camera: str = "", shape: Optional[list] = None) -> str:
         """Compare the saved PNG's pixels against the digest the role recorded at request time.
 
         Hashes the decoded uint8 HWC bytes, the same canonical form the role hashed, so a match
@@ -293,6 +298,9 @@ class EpisodeLogger:
             import hashlib  # noqa: PLC0415
 
             saved = to_uint8_hwc(np.asarray(Image.open(path).convert("RGB")))
+            if camera in ("wrist_left", "wrist_right"):
+                width = int(shape[1]) if shape and len(shape) >= 2 else saved.shape[1] // 2
+                saved = saved[:, :width] if camera == "wrist_left" else saved[:, -width:]
             actual = hashlib.sha1(saved.tobytes()).hexdigest()[:12]
         except Exception as exc:  # noqa: BLE001 - logging must never break a rollout
             return f"unverified: {type(exc).__name__}"

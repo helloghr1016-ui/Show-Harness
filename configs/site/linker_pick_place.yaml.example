@@ -1,0 +1,8 @@
+# Copy to linker_pick_place.yaml and set an absolute task-specific pose directory.
+# Despite the legacy key name, station_dir only selects the BEGIN pose files;
+# preset_path continues to select the existing hardware station.
+# Populate this directory with independent copies of left_initial_pose.json and
+# right_initial_pose.json before recording a new task pose. Do not use symlinks.
+# See docs/linker_pick_place_poses.md for saving a new right-arm pose here.
+linker:
+  station_dir: /path/to/task-poses/show-harness-pick-place

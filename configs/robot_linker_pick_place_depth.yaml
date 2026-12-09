@@ -1,0 +1,6 @@
+# Calibrated stereo observations and a measured-height veto on premature GRASP.
+# The site layer points to an export, a successful projection audit, and the
+# existing camera profile. It does not change camera or robot driver settings.
+defaults:
+  - robot_linker_pick_place.yaml
+  - site/linker_depth.yaml

@@ -3,6 +3,10 @@ from __future__ import annotations
 import json
 from typing import Any, Sequence
 
+from core.record.images import image_manifest
+from core.view_guidance import ViewGuidance
+from core.vlm.reference_decision import complete_reference_decision, output_contract as reference_contract
+
 from core.prompting.wrist_marker import parse_wrist_marker, wrist_marker_prompt
 
 from .vlm_client import VLMParseError, VLMResponse, recover_allowed_token
@@ -352,8 +356,11 @@ class ControllerAgent:
         affordance_plugin: Any = None,
         action_ablation_plugin: Any = None,
         table_height_m: float | None = None,
+        view_guidance: ViewGuidance | None = None,
     ) -> None:
         self.client = client
+        self.view_guidance = view_guidance
+        self.last_media = []
         self.prompt_template = prompt_template
         self.common_context = common_context
         self.cot_mode = cot_mode
@@ -480,6 +487,11 @@ class ControllerAgent:
             allowed_tokens = tuple(CONTROLLER_TOKENS) + rotation_tokens
             output_contract = _default_output_contract(rotation_tokens)
 
+        if self.view_guidance is not None:
+            if mcq is not None:
+                raise ValueError("Linker reference-view contract cannot combine with an answer protocol")
+            allowed_tokens = tuple(allowed_tokens) + ("STILL",)
+            output_contract = reference_contract({"decision": allowed_tokens}, self.cot_mode)
         prompt = _join_prompt_parts(
             self.common_context,
             self.prompt_template.format(
@@ -543,6 +555,16 @@ class ControllerAgent:
         if mcq is not None:
             fallback_token = mcq.fallback_answer(fallback_token)
 
+        if self.view_guidance is not None:
+            self.last_media = image_manifest(["agentview", "wrist"], [agentview_image, wrist_image])
+            resolved = complete_reference_decision(
+                self.client, prompt, {"decision": tuple(allowed_tokens)}, agentview_image, wrist_image,
+                cot=self.cot_mode, debug=debug,
+            )
+            self.last_prompt = resolved.prompt
+            resolved.payload["view_guidance"] = self.view_guidance.metadata()
+            resolved.payload["json"] = {"decision": resolved.tokens["decision"], "reasoning": resolved.reasoning}
+            return VLMResponse(token=resolved.tokens["decision"], raw_text=resolved.raw_text, payload=resolved.payload)
         if self.cot_mode:
             response = _complete_cot_decision(
                 self.client,

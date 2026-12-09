@@ -1,0 +1,99 @@
+╭─────────────────────────────────── Config ───────────────────────────────────╮
+│ trainer:                                                                     │
+│   name: abl_rgb_pcl_crop                                                     │
+│   gradient_clip_val: 1.0                                                     │
+│   lambda_param: 1.0                                                          │
+│   lambda_landmarks_3d: 20.0                                                  │
+│   use_landmarks_3d_loss: true                                                │
+│   joint_loss_type: l1                                                        │
+│   ema:                                                                       │
+│     decay: 0.9999                                                            │
+│     update_every: 1                                                          │
+│   optimizer:                                                                 │
+│     lr: 0.0001                                                               │
+│     weight_decay: 0.001                                                      │
+│     use_scheduler: true                                                      │
+│     pcl_lr_mult: 4.0                                                         │
+│   model:                                                                     │
+│     encoder_name: facebook/dinov2-with-registers-base                        │
+│     pcl_width: 64                                                            │
+│     pcl_sa_radii:                                                            │
+│     - 0.025                                                                  │
+│     - 0.05                                                                   │
+│     - 0.1                                                                    │
+│     - 0.2                                                                    │
+│     pcl_blocks:                                                              │
+│     - 1                                                                      │
+│     - 2                                                                      │
+│     - 1                                                                      │
+│     - 1                                                                      │
+│     n_points_input: 4096                                                     │
+│     pcl_crop_radius: 0.3                                                     │
+│     pcl_use_rgb: true                                                        │
+│     d_fusion: 1024                                                           │
+│     n_patches: 256                                                           │
+│     fusion_layers: 4                                                         │
+│     fusion_heads: 8                                                          │
+│     patch_grid_size: 16                                                      │
+│     d_mano: 99                                                               │
+│     d_model: 512                                                             │
+│     flow_layers: 6                                                           │
+│     flow_heads: 8                                                            │
+│     sampling_steps: 50                                                       │
+│     use_rgb: true                                                            │
+│     use_depth: true                                                          │
+│     use_2d_point: false                                                      │
+│     use_pointpainting: true                                                  │
+│     image_size: 224                                                          │
+│     fourier_scale: 1.0                                                       │
+│     dropout: 0.1                                                             │
+│ data:                                                                        │
+│   name: grasping                                                             │
+│   train_root: /nas/grasping_data/grasping_dataset/train                      │
+│   image_size: 224                                                            │
+│   batch_size: 64                                                             │
+│   num_workers: 4                                                             │
+│   prefetch_factor: 2                                                         │
+│   train_samples_file: null                                                   │
+│   max_steps: 100000                                                          │
+│   val_freq: 5000                                                             │
+│   warmup_steps: 5000                                                         │
+│   ema_start_step: 50000                                                      │
+│   log_freq: 500                                                              │
+│   eval:                                                                      │
+│     enabled: true                                                            │
+│     val_root: /nas/grasping_data/grasping_dataset/val                        │
+│     test_root: /nas/grasping_data/grasping_dataset/test                      │
+│     max_viz_images: 20                                                       │
+│     batch_size: 32                                                           │
+│     num_workers: 4                                                           │
+│     sampling_steps: 50                                                       │
+│     skip_kinematic: false                                                    │
+│     metric_workers: 8                                                        │
+│ seed: 42                                                                     │
+│ accelerator: gpu                                                             │
+│ precision: bf16                                                              │
+│ ckpt_pth: null                                                               │
+│ project_name: grasping                                                       │
+│ experiment_name: abl_rgb_pcl_crop                                            │
+│ wandb:                                                                       │
+│   enabled: true                                                              │
+│   project: grasping                                                          │
+│   name: abl_rgb_pcl_crop                                                     │
+│   group: grasping                                                            │
+│   save_dir: /home_shared/grail_kevin/aria/grasping/outputs                   │
+│   entity: kevinywu                                                           │
+│ runtime:                                                                     │
+│   world_size: 2                                                              │
+│   effective_batch_size: 128                                                  │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+Loading weights:   0%|          | 0/224 [00:00<?, ?it/s]Loading weights: 100%|██████████| 224/224 [00:00<00:00, 3279.44it/s]
+/home/evolabs/miniconda3/envs/universal-retarget-py312/lib/python3.12/site-packages/torch/nn/functional.py:2920: UserWarning: Mismatch dtype between input and weight: input dtype = c10::BFloat16, weight dtype = float, Cannot dispatch to fused implementation. (Triggered internally at /pytorch/aten/src/ATen/native/layer_norm.cpp:344.)
+  return torch.rms_norm(input, normalized_shape, weight, eps)
+[1/1] candidate_000 seed=0 best3_tip=0.0103m contacts=4
+Robot-independent HUG candidate generation completed
+  provisional best: candidate_000 seed=0 score=0.0000
+  ranking: /home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/virtual_right_candidates/candidates.csv
+  summary: /home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/left/virtual_right_candidates/best_candidate.json
+Left O6 plan exported: /home/evolabs/open_lerobot/opensource/linker_lerobot/third_party/Show-Harness/ghr_docs/left_adaptive_20261207_230011/cup_plan/hand_grasp_plan.json

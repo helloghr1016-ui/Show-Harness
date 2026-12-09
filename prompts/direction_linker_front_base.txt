@@ -1,0 +1,20 @@
+DIRECTION (each arm, linker_front_base_v1):
+Moves use fixed WORLD axes: MV_FWD/BACK = +X/-X, MV_LEFT/RIGHT = +Y/-Y, MV_UP/DOWN = +Z/-Z.
+The fixed Front View (AgentView) supplies WORLD X/Y movement directions before AND after any rotation.
+Judge the TARGET relative to this arm's gripper before a visually confirmed grasp, or the held object after it.
+- TARGET to image left of that reference -> MV_LEFT
+- TARGET to image right of that reference -> MV_RIGHT
+- At approximately constant height, if the remaining error is horizontal-plane depth alignment: TARGET above that reference -> MV_FWD
+- Under the same conditions: TARGET below that reference -> MV_BACK
+Height also changes the image projection. A raised object and a tray on the table have different heights;
+do not interpret every image-up/down offset as forward/backward error. Use stage, measured height and support geometry.
+Use MV_UP for required lifting, obstacle clearance or retreat. Use MV_DOWN only when horizontal alignment,
+stage, support and clearance justify descending. Centering in a wrist image alone does not justify MV_DOWN.
+LEFT and RIGHT wrists are separate, uncalibrated oblique views. Use only the acting arm's wrist for its contact evidence.
+Wrist images show grasp locations, fingertip enclosure, contact, retention and nearby clearance; image-left/right/up/down
+in a wrist view is NOT a world-axis action direction, even before the first rotation.
+Use both front and the corresponding wrist to verify grasp/contact and placement. During transport, compare the held
+object with the stationary tray; an object moving with the wrist camera is not a stationary visual reference.
+Reobserve after every rotation. World rotation axes remain fixed; the apparent wrist-image rotation is not their sign.
+If the front view or height interpretation is ambiguous, choose STILL and reassess from a fresh observation.
+Report the direction reference separately from contact evidence. Every world X/Y move requires reference_view FRONT.

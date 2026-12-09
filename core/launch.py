@@ -25,6 +25,7 @@ from interpreters.franka_atomic_controller import (
     TABLE_CONTACT_Z_M,
     FrankaAtomicController,
 )
+from interpreters.linker_atomic_controller import LinkerAtomicController
 from interpreters.piper_atomic_controller import PiperAtomicController
 from interpreters.real_atomic_controller import RealAtomicController
 import core.ui.console as console
@@ -38,6 +39,7 @@ from core.piper.piper_session import PiperSession, PiperSessionConfig
 from core.piper.poses import go_begin, go_begin_dual
 from core.runners.real import RealEpisodeRunner
 from core.v0_types import V0Config
+from core.view_guidance import prepare_controller_prompt, resolve_view_guidance
 from core.agent.stage_control import Controller, StageControlSuite
 from plugins.action_ablation import ActionAblationPlugin
 from plugins.action_chunk import ActionChunkPlugin
@@ -45,7 +47,7 @@ from plugins.affordance import AffordancePlugin
 from plugins.config import PluginsConfig
 from plugins.coords import CoordsPlugin
 from plugins.deepplan import DeepPlanPlugin
-from plugins.ego import EgoPlugin
+from plugins.gesture import GesturePlugin
 from plugins.mcq import McqPlugin
 from plugins.mem_text import MemTextPlugin
 from plugins.proprioception import ProprioceptionPlugin
@@ -54,7 +56,6 @@ from plugins.rotation import RotationPlugin
 from plugins.smooth import SmoothPlugin
 from plugins.subgoal import SubgoalPlanner, SubgoalPlannerAgent, load_prompt
 from plugins.variable_step import VariableStepPlugin
-from plugins.wrist_frame import WristFramePlugin
 from core.vlm.vlm_client import VLMClient
 from core.vlm.roles import ControllerAgent
 
@@ -351,6 +352,8 @@ def make_vlm_client(args: argparse.Namespace, cfg: dict[str, Any]):
     )
 
 
+# Single-arm scripts (run_real.py / run_real_mvtoken.py) — the linker rig is dual-arm
+# only and is served by scripts/run_real_dual.py, whose own DUAL_HARDWARE check admits it.
 SUPPORTED_HARDWARE = ("franka", "piper")
 
 
@@ -385,7 +388,10 @@ def resolve_primitives_path(
     if from_cfg:
         p = Path(from_cfg)
         return str(p if p.is_absolute() else ROOT / p)
-    default_name = "primitives_piper.yaml" if hardware == "piper" else "primitives_franka.yaml"
+    default_name = {
+        "piper": "primitives_piper.yaml",
+        "linker": "primitives_linker.yaml",
+    }.get(hardware, "primitives_franka.yaml")
     return str(ROOT / "configs" / default_name)
 
 
@@ -534,6 +540,22 @@ def make_controller(
     # until the floor is a MEASURED height -- calibrate it once per arm with
     # scripts/piper/capture_z_floor.sh --arm <side> --write. Mock runs are exempt.
     mock_robot = bool(args.mock_robot or rb.get("use_mock_robot", False))
+    if hardware == "linker" and capture and not mock_robot:
+        from core.linker.hand_kinematics import hand_floor_ready
+
+        if hand_floor_ready(cfg, str(rb.get("arm") or "")):
+            # The per-command FK hand guard (hand.floor.<side>) is the floor: it tracks
+            # the hand pose and the wrist orientation, so no scalar capture is needed.
+            capture = False
+        else:
+            # Same reasoning as the Piper below: the rig starts at a raised BEGIN pose,
+            # so a floor captured there would forbid every descent.
+            raise ValueError(
+                "linker: the Z safety floor would be captured at the start pose. Calibrate "
+                "the per-hand lowest-point guard (hand.floor.<side>: urdf, mount, "
+                "table_z_m via scripts/linker/rig_check.py calibrate) or set a measured "
+                "arms.<side>.z_floor_m in the site config -- or pass --z-floor-m <height>."
+            )
     if hardware == "piper" and capture and not mock_robot:
         raise ValueError(
             "Piper: the Z safety floor would be captured at the start pose, which is "
@@ -568,8 +590,9 @@ def make_controller(
         min_waypoint_m=smooth_min_waypoint_m(cfg),
         blend=bool(cfg.get("smooth_blend", hardware == "piper")),
     )
-    # Rotation plugin: adds ROTATE_CW/CCW (a grasp-alignment yaw) and, once yawed, compensates
-    # wrist-judged MV_* for the accumulated yaw. When enabled we also raise the controller's
+    # Rotation plugin: adds yaw, plus world pitch/roll on Linker for alignment/recovery,
+    # preserving its translation frame and orientation on lift. Other hardware keeps
+    # the original wrist compensation and realignment behavior. When enabled we set the controller's
     # per-command yaw step to the tool's (30 deg) and widen the yaw safety clamp to match,
     # else the default 0.2 rad clamp would silently truncate a 0.524 rad step.
     # The Piper runs cartesian-only and never offers rotation: hard-gate it off there
@@ -581,11 +604,22 @@ def make_controller(
         yaw_step_rad=math.radians(rotate_step_deg(cfg)),
         compensation_sign=float(cfg.get("rotate_compensation_sign", 1.0)),
         max_accumulated_yaw_rad=math.radians(rotate_max_accum_deg(cfg)),
+        world_frame=hardware == "linker",
     )
     rotation_kwargs: dict[str, Any] = {"rotation_plugin": rotation_plugin}
     if rotation_plugin.enabled:
         rotation_kwargs["yaw_step_rad"] = rotation_plugin.yaw_step_rad
         rotation_kwargs["max_rotation_delta_rad"] = rotation_plugin.yaw_step_rad + 1e-3
+    # Gesture words (dexterous hands): only the linker backend can execute them.
+    gesture_plugin = make_gesture_plugin(cfg, hardware)
+
+    # Table-contact reference for the prompts / step-size tools. With the FK hand guard
+    # the scalar z_floor_m is usually unset and a Franka constant would be meaningless in
+    # the linker base frame; the guard's floor at the current pose is the TCP contact
+    # height (the raw table plane would read the finger drop above the table at contact).
+    table_ref_m = _hand_contact_height(
+        getattr(session, "robot", None), table_height_m(cfg, z_floor_m)
+    )
 
     # Shared construction kwargs (both controllers derive from RealAtomicController).
     common_kwargs: dict[str, Any] = dict(
@@ -603,7 +637,7 @@ def make_controller(
         z_floor_m=None if z_floor_m is None else float(z_floor_m),
         capture_z_floor_on_sync=capture,
         variable_step_plugin=variable_step_plugin,
-        table_height_m=table_height_m(cfg, z_floor_m),
+        table_height_m=table_ref_m,
         up_step_m=up_step_m(cfg),
         smooth_plugin=smooth_plugin,
         verbose=True,
@@ -627,6 +661,30 @@ def make_controller(
             piper_kwargs["ori_flex_rad"] = math.radians(float(cfg["ori_flex_deg"]))
         controller: RealAtomicController = PiperAtomicController.from_primitives_config(
             session.robot, primitives_cfg, **piper_kwargs
+        )
+    elif hardware == "linker":
+        linker_kwargs = dict(common_kwargs)
+        # The hand has no jaw width: the in-step empty-grasp check (a width threshold)
+        # cannot tell an empty pinch from a held cloth edge, so it is off; the VLM judges
+        # the grasp from the views. control_gripper() blocks until the gesture settled,
+        # so there is no asynchronous width to wait for either.
+        linker_kwargs["grasp_min_width_m"] = None
+        linker_kwargs["gripper_settle_s"] = 0.0
+        linker_kwargs["gesture_plugin"] = gesture_plugin
+        if cfg.get("gripper_close_threshold_m") is not None:
+            linker_kwargs["gripper_close_threshold_m"] = float(cfg["gripper_close_threshold_m"])
+        lk = cfg.get("linker", {}) or {}
+        for key in ("reach_tolerance_rad", "reach_timeout_s", "divergence_resync_m"):
+            if key in lk:
+                linker_kwargs[key] = lk[key]
+        # Both arms share the torso base frame, so one MV_* mapping fits both; an arm
+        # block may still carry its own vectors (arms.<side>.atomic_primitives, merged
+        # over the primitives yaml) when a rig differs.
+        arm_primitives = cfg.get("atomic_primitives")
+        if arm_primitives:
+            primitives_cfg = deep_merge(primitives_cfg, {"atomic_primitives": arm_primitives})
+        controller = LinkerAtomicController.from_primitives_config(
+            session.robot, primitives_cfg, **linker_kwargs
         )
     else:
         controller = FrankaAtomicController.from_primitives_config(
@@ -764,6 +822,33 @@ def table_height_m(cfg: dict[str, Any], z_floor_m: Any) -> float:
     return float(z_floor_m) if z_floor_m is not None else TABLE_CONTACT_Z_M
 
 
+def _hand_contact_height(view: Any, fallback: float) -> float:
+    """TCP contact height this arm would have now (linker FK floor), else ``fallback``."""
+    resolver = getattr(view, "z_floor_for", None)
+    if callable(resolver):
+        try:
+            floor = resolver(view.get_ee_pose())
+        except Exception:  # noqa: BLE001 - a prompt reference must never abort the run
+            floor = None
+        if floor is not None:
+            return float(floor)
+    return float(fallback)
+
+
+def controller_table_height(controller: Any) -> float:
+    """TCP height the prompts should call "the table" for this controller.
+
+    Linker: the hand guard's floor at the current pose (table plane + clearance + the
+    hand's measured drop) — the analog of the Franka z_floor, i.e. the TCP height at
+    which the fingertips just touch. The raw table plane would report ~18 cm at contact
+    for an open O6 and make the VLM keep trying to descend into the guard. Otherwise
+    the scalar Z floor, else the Franka table-contact constant.
+    """
+    floor = getattr(controller, "z_floor_m", None)
+    fallback = float(floor) if floor is not None else TABLE_CONTACT_Z_M
+    return _hand_contact_height(getattr(controller, "robot", None), fallback)
+
+
 
 def smooth_substeps(cfg: dict[str, Any]) -> int:
     """Number of min-jerk waypoints per move when the smooth plugin is on."""
@@ -790,13 +875,13 @@ def smooth_min_waypoint_m(cfg: dict[str, Any]) -> float:
 
 
 def rotate_step_deg(cfg: dict[str, Any]) -> float:
-    """Per-command gripper yaw for the rotation plugin's ROTATE_CW/CCW (degrees, default 30)."""
+    """Per-command rotation angle (yaw, and Linker pitch/roll; degrees, default 30)."""
     return float(cfg.get("rotate_step_deg", 30.0))
 
 
 
 def rotate_max_accum_deg(cfg: dict[str, Any]) -> float:
-    """Soft cap on total yaw from the reference orientation (degrees), a joint-travel guard."""
+    """Yaw cap in degrees: net yaw-action travel on Linker, reference yaw on Franka."""
     return float(cfg.get("rotate_max_accum_deg", 150.0))
 
 
@@ -857,21 +942,8 @@ def make_runner(
     backend_prompt = prompts_cfg.get(f"controller_{vlm_cfg.get('backend')}_prompt") if cot_mode else None
     controller_prompt = backend_prompt or prompts_cfg["controller_prompt"]
     controller_prompt = CoordsPlugin(plugins.enabled("coords", default=False)).apply(controller_prompt)
-    # Optional wrist motion frame (motion_frame: wrist): MV_* follow the gripper's
-    # heading, so the front-view direction lines are rewritten to heading-relative
-    # judgments. Default base -> untouched (the AgentView-centric convention).
-    wrist_frame = str(cfg.get("motion_frame", "base")).strip().lower() == "wrist"
-    if wrist_frame and plugins.enabled("coords", default=False):
-        print(
-            "[run-real] WARNING: plugins.coords writes base-axis directions, but "
-            "motion_frame: wrist executes MV_* along the gripper heading -- the "
-            "coords scheme will not match the executed motion."
-        )
-    controller_prompt = WristFramePlugin(wrist_frame).apply(controller_prompt)
-    # Egocentric scene camera (e.g. the Piper left-arm rig): the FWD/BACK <-> image
-    # depth mapping is inverted vs the Franka convention baked into controller.txt.
-    # Driven by the hardware `is_ego` flag; a non-ego rig leaves the prompt untouched.
-    controller_prompt = EgoPlugin(bool(cfg.get("is_ego", False))).apply(controller_prompt)
+    view_guidance = resolve_view_guidance(cfg)
+    controller_prompt = prepare_controller_prompt(cfg, controller_prompt)
     # Action-type ablation (action_ablation_mode: off|bare|letters|letters_blind):
     # the no-explanation settings replace the DIRECTION section at template level;
     # the letters modes also swap the answer alphabet to opaque ACT_* symbols
@@ -891,10 +963,10 @@ def make_runner(
         empty_width_m=recovery_empty_width_m(cfg),
         open_width_m=recovery_open_width_m(cfg),
     )
-    # Controller plugins. Proprioception needs the table height (the Z-floor when set, else
-    # the calibrated table-contact constant); the Z-floor SAFETY limit is enforced inside
-    # the controller regardless of this tool.
-    table_height_m = controller.z_floor_m if controller.z_floor_m is not None else TABLE_CONTACT_Z_M
+    # Controller plugins. Proprioception needs the table height (the calibrated hand-guard
+    # table plane, else the Z-floor, else the Franka contact constant); the Z-floor SAFETY
+    # limit is enforced inside the controller regardless of this tool.
+    table_height_m = controller_table_height(controller)
     # action_chunk (runner-level decision cadence): repeat a move step_num times while the
     # TARGET is far. Shared with the controller agent so the WRIST marker is rendered/parsed
     # whenever this OR variable_step is enabled.
@@ -931,6 +1003,7 @@ def make_runner(
             ControllerAgent(
                 client=client,
                 prompt_template=controller_prompt,
+                view_guidance=view_guidance,
                 common_context=common_context,
                 cot_mode=cot_mode,
                 gripper_color=gripper_color,
@@ -983,6 +1056,77 @@ def make_runner(
         viewer=viewer,
     )
 
+def make_gesture_plugin(cfg: dict[str, Any], hardware: str) -> GesturePlugin:
+    """The ``gestures:`` block as a plugin, enabled by ``plugins.gesture``.
+
+    Gesture words need a dexterous-hand backend; enabling them on another rig fails
+    here instead of offering the VLM words the robot cannot execute."""
+    enabled = PluginsConfig.from_config(cfg).enabled("gesture", default=False)
+    plugin = GesturePlugin.from_config(cfg, enabled=enabled)
+    if plugin.enabled and hardware != "linker":
+        raise ValueError(
+            f"plugins.gesture needs a dexterous-hand backend (hardware: linker); "
+            f"this config declares hardware {hardware!r}"
+        )
+    return plugin
+
+
+def linker_dual_session_config(
+    robot_cfg: dict[str, Any], args: argparse.Namespace
+) -> Any:
+    """Both arms + hands + three cameras from the robot config's ``linker:`` block."""
+    from core.linker.dual_session import DualLinkerSessionConfig
+    from core.linker.linker_interface import LinkerRigConfig
+    from core.linker.hand_kinematics import validate_hand_table_calibrations
+    from core.linker.stereo_depth import DepthConfig
+
+    lk = dict(robot_cfg.get("linker", {}) or {})
+    preset = lk.get("preset_path")
+    if not preset:
+        raise ValueError(
+            "linker.preset_path is not set: point it at the station preset.json "
+            "(configs/site/linker.yaml, see configs/site/linker.yaml.example)"
+        )
+    rb = robot_cfg.get("robot", {}) or {}
+    hand = robot_cfg.get("hand", {}) or {}
+    rig_fields = set(LinkerRigConfig.__dataclass_fields__)
+    rig_kwargs = {k: v for k, v in lk.items() if k in rig_fields}
+    rig_kwargs.update({k: v for k, v in hand.items() if k in rig_fields})
+    if "model" in hand:
+        rig_kwargs["hand_model"] = hand["model"]
+    if "floor" in hand:
+        # The YAML key is hand.floor (per-side urdf/mount/table); the dataclass field is
+        # LinkerRigConfig.hand_floor.
+        rig_kwargs["hand_floor"] = hand["floor"]
+    active_sides = LinkerRigConfig(preset_path=str(preset), active_sides=lk.get("active_sides", SIDES)).active_sides
+    if not getattr(args, "read_only_feedback", False):
+        validate_hand_table_calibrations({
+            side: entry for side, entry in (rig_kwargs.get("hand_floor") or {}).items() if side in active_sides
+        })
+    if getattr(args, "no_z_floor", False) or getattr(args, "z_floor_m", None) is not None:
+        # An explicit floor override replaces the safety layer on purpose; do not let the
+        # FK hand guard keep clamping to its own pose-dependent floor behind --no-z-floor.
+        if rig_kwargs.pop("hand_floor", None):
+            print("[linker] explicit --no-z-floor/--z-floor-m: FK hand guard disabled")
+    rig_kwargs["preset_path"] = str(Path(preset).expanduser())
+    rig_kwargs["mock"] = bool(args.mock_robot or rb.get("use_mock_robot", False))
+    rig_kwargs.setdefault("open_width_m", float(robot_cfg.get("open_width_m", 0.08)))
+    cams = lk.get("cameras", {}) or {}
+    return DualLinkerSessionConfig(
+        rig=LinkerRigConfig(**rig_kwargs),
+        station_dir=lk.get("station_dir"),
+        use_mock_cameras=bool(args.mock_cameras or rb.get("use_mock_cameras", False)),
+        front_camera=str(cams.get("front", "head_left")),
+        wrist_cameras={
+            "left": str(cams.get("wrist_left", "left_left")),
+            "right": str(cams.get("wrist_right", "right_left")),
+        },
+        observation_resolution=int(robot_cfg.get("camera_resolution", 256)),
+        calibrated_depth=DepthConfig.from_dict(robot_cfg.get("calibrated_depth")),
+        verbose=True,
+    )
+
+
 def dual_session_config(
     arm_cfgs: dict[str, dict[str, Any]], args: argparse.Namespace
 ) -> DualPiperSessionConfig:
@@ -1020,6 +1164,14 @@ def make_home_arm(
     and opening one that unexpectedly still holds an object would drop it mid-air.
     """
 
+    rig = getattr(session, "rig", None)
+    if rig is not None:  # linker: BEGIN joints come from the station files
+
+        def home_linker(side: str) -> None:
+            rig.go_begin((side,), open_hand=False)
+
+        return home_linker
+
     def home(side: str) -> None:
         cfg = arm_cfgs[side]
         go_begin(
@@ -1036,6 +1188,9 @@ def make_home_arm(
 
 def auto_home_dual(arm_cfgs: dict[str, dict[str, Any]], session: DualPiperSession) -> None:
     try:
+        if getattr(session, "rig", None) is not None:  # linker
+            session.go_begin(open_hand=True)
+            return
         go_begin_dual(
             session.robots,
             {side: arm_cfgs[side].get("begin_joints") for side in SIDES},
@@ -1050,8 +1205,18 @@ def auto_home_dual(arm_cfgs: dict[str, dict[str, Any]], session: DualPiperSessio
 
 def arm_summary(controller: Any) -> str:
     """One line per arm: the safety floor and how its motion is actually realized."""
-    parts = [f"z-floor {fmt_z(controller.z_floor_m)}"]
-    if getattr(controller, "_joint_stream_ok", False):
+    parts: list[str] = []
+    describe = getattr(getattr(controller, "robot", None), "hand_guard_description", None)
+    hand_guard = describe() if callable(describe) else ""
+    if controller.z_floor_m is not None:
+        parts.append(f"z-floor {fmt_z(controller.z_floor_m)}")
+    if hand_guard:
+        parts.append(hand_guard)
+    if not parts:
+        parts.append(f"z-floor {fmt_z(controller.z_floor_m)}")
+    if isinstance(controller, LinkerAtomicController):
+        parts.append("DLS IK -> joint targets (send_action rate-limited)")
+    elif getattr(controller, "_joint_stream_ok", False):
         parts.append(
             f"joint-stream {float(controller.joint_stream_hz):.0f} Hz "
             f"(ori-flex {math.degrees(controller.ori_flex_rad):.0f} deg)"
