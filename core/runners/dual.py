@@ -86,6 +86,18 @@ class _ArmState:
             return None
         return self.subgoals[self.index]
 
+    @subgoal.setter
+    def subgoal(self, value: Optional[Subgoal]) -> None:
+        """Replace the current subgoal, or append one when the arm has none."""
+        if value is None:
+            if self.index < len(self.subgoals):
+                del self.subgoals[self.index]
+            return
+        if self.index < len(self.subgoals):
+            self.subgoals[self.index] = value
+        else:
+            self.subgoals.append(value)
+
 
 class _DisabledController:
     """Observation placeholder only; never binds a hardware backend."""
@@ -1261,7 +1273,20 @@ class DualEpisodeRunner:
             if arm.reference_note else ""
         )
         visual = self.visual_grasp[side].context() if side in self.visual_grasp else ""
-        return "\n".join(part for part in (recovery, execution, reference, visual) if part)
+        # "Supported" is judgeable only as a visible rim relation: a small tray
+        # hides the underside, and waiting for a support gap that cannot be seen
+        # deadlocks PLACE while the fruit is already seated.
+        placement = (
+            "\nPLACE CRITERION: the container may hide the underside. When the fruit's "
+            "visible outline is inside the rim and the fingertips are at the rim, DONE "
+            "this stage and RELEASE; do not hold for a support gap that cannot be seen."
+            if arm.subgoal is not None
+            and str(arm.subgoal.motion).upper() == "PLACE"
+            else ""
+        )
+        return "\n".join(
+            part for part in (recovery, execution, reference, visual, placement) if part
+        )
 
     @property
     def _blocked_step_limit(self) -> int:
