@@ -16,13 +16,14 @@ calibrated_depth:
   # Continuous depth maps in the rollout window. --no-show also disables this work.
   preview_enabled: true
   preview_fps: 1.0  # Target full three-camera sweeps/s; actual rate depends on inference.
-  # Optional: use the installed Luban FoundationStereo backend in its own environment.
-  # It is never imported into the robot process (both projects have a core package).
+  # Optional: external FoundationStereo model backend in its own environment.
+  # The model source, checkpoint and environment are operator-supplied; they are
+  # not distributed with this project and are never imported into the robot process.
   matcher: sgbm
   # matcher: foundation_stereo
-  # foundation_python: /path/to/robot_perception/bin/python
-  # foundation_module: /path/to/luban_framework/src/perception/perception/robot_perception/stereo_depth.py
-  # foundation_source: /path/to/luban_framework/src/perception/third_party/robot_perception/FoundationStereo
+  # foundation_python: /path/to/model-env/bin/python
+  # foundation_module: /path/to/foundation_stereo_model.py
+  # foundation_source: /path/to/FoundationStereo
   # foundation_checkpoint: /path/to/models/foundation_stereo/23-51-11
   # foundation_valid_iters: 16
   # foundation_startup_timeout_s: 180

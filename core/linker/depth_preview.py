@@ -4,45 +4,15 @@ from __future__ import annotations
 
 import threading
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Any
 
 import cv2
 import numpy as np
 
+from linker_lerobot.perception.inference import DepthInferenceGate  # noqa: F401
+
 VIEWS = ("wrist_left", "agentview", "wrist_right")
-
-
-class DepthInferenceGate:
-    """Serialize matchers; queued control measurements take priority over previews."""
-
-    def __init__(self) -> None:
-        self.condition = threading.Condition()
-        self.busy = False
-        self.waiting = 0
-
-    @contextmanager
-    def use(self, *, background: bool = False) -> Iterator[bool]:
-        acquired = False
-        with self.condition:
-            if background:
-                if not self.busy and not self.waiting:
-                    self.busy = acquired = True
-            else:
-                self.waiting += 1
-                try:
-                    self.condition.wait_for(lambda: not self.busy)
-                    self.busy = acquired = True
-                finally:
-                    self.waiting -= 1
-        try:
-            yield acquired
-        finally:
-            if acquired:
-                with self.condition:
-                    self.busy = False
-                    self.condition.notify_all()
 
 
 def colorize_depth(depth: np.ndarray, near: float, far: float) -> np.ndarray:

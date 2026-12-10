@@ -131,7 +131,7 @@ def test_target_rejects_high_depth_uncertainty():
 
 
 def test_capture_uses_physical_left_pixels_and_registered_world(monkeypatch):
-    monkeypatch.setattr("plugins.adaptive_grasp.capture.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("linker_lerobot.perception.grasp.time.monotonic", lambda: 100.0)
     obs = observation()
     registration = np.eye(4)
     registration[:3, 3] = [0.1, 0.2, 0.3]
@@ -143,7 +143,7 @@ def test_capture_uses_physical_left_pixels_and_registered_world(monkeypatch):
 
 
 def test_front_capture_ignores_stale_wrist_pairs(monkeypatch):
-    monkeypatch.setattr("plugins.adaptive_grasp.capture.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("linker_lerobot.perception.grasp.time.monotonic", lambda: 100.0)
     obs = observation()
     scene = obs["depth_scene"]
     scene.pairs["agentview"]["metadata"] = {
@@ -160,7 +160,7 @@ def test_front_capture_ignores_stale_wrist_pairs(monkeypatch):
 
 
 def test_front_capture_rejects_stale_agentview_pair(monkeypatch):
-    monkeypatch.setattr("plugins.adaptive_grasp.capture.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("linker_lerobot.perception.grasp.time.monotonic", lambda: 100.0)
     obs = observation()
     obs["depth_scene"].pairs["agentview"]["metadata"] = {
         "received_monotonic_s": [99.0, 99.0],
@@ -171,7 +171,7 @@ def test_front_capture_rejects_stale_agentview_pair(monkeypatch):
 
 @pytest.mark.parametrize("changed", [False, True])
 def test_final_image_check_detects_movement_after_grounding(monkeypatch, changed):
-    monkeypatch.setattr("plugins.adaptive_grasp.capture.time.monotonic", lambda: 100.0)
+    monkeypatch.setattr("linker_lerobot.perception.grasp.time.monotonic", lambda: 100.0)
     obs = observation()
     if changed:
         obs["depth_scene"].pairs["agentview"]["images"][0][5:15, 10:20] = 200
@@ -185,7 +185,7 @@ def test_final_image_check_detects_movement_after_grounding(monkeypatch, changed
 
 def test_final_image_check_rejects_frame_that_expires_during_check(monkeypatch):
     clock = iter([100.0, 101.0])
-    monkeypatch.setattr("plugins.adaptive_grasp.capture.time.monotonic", lambda: next(clock))
+    monkeypatch.setattr("linker_lerobot.perception.grasp.time.monotonic", lambda: next(clock))
     with pytest.raises(ValueError, match="Final grasp image is stale"):
         verify_current_image(observation(), snapshot(), (5, 5, 20, 10))
 

@@ -76,15 +76,21 @@ Near surfaces outside the disparity search range also return unknown. These
 checks do not guarantee correct depth on reflections, repetitive spikes or
 occluded surfaces.
 
-## Optional Luban FoundationStereo backend
+## Optional FoundationStereo backend
+
+The runtime implementation of stereo capture, rectification, depth backends,
+filtering, sampling and grasp RGB-D now lives in `linker_lerobot.perception`.
+This repository keeps calibration loading/audit, camera-profile validation, the
+live preview and the VLM grounding; its adapter passes the calibrated matrices
+and per-view routing into that module.
 
 Set `calibrated_depth.matcher: foundation_stereo` and the four `foundation_*`
-paths shown in the site example to reuse Luban's existing
-`robot_perception/stereo_depth.py`, FoundationStereo source, checkpoint and
-Python environment. This calls its `load_stereo_pytorch()` and
-`run_stereo_pytorch()` directly; it does not copy model code or modify Luban.
-The default dataclass and example still use `sgbm`. The installed site layer
-can explicitly select either backend; failures never silently select another.
+paths shown in the site example to enable an operator-supplied FoundationStereo
+model. The module calls the external model's `load_stereo_pytorch()` and
+`run_stereo_pytorch()` in an isolated worker; it does not copy or redistribute
+the model source, checkpoint or Python environment. The default dataclass and
+example still use `sgbm`. The installed site layer can explicitly select either
+backend; failures never silently select another.
 
 The model runs in a persistent subprocess because FoundationStereo and
 Show-Harness both use a top-level `core` package and may need different PyTorch
@@ -95,8 +101,8 @@ is latched for the session and produces unavailable depth. Normal shutdown
 closes the worker; on Linux, parent termination also terminates it.
 
 The worker receives **rectified RGB uint8** images at `compute_width` with the
-matching scaled intrinsic matrix. Luban's padding is undone internally and
-returns disparity in these input pixel units. To measure the right eye and
+matching scaled intrinsic matrix. The external model's padding is undone
+internally and returns disparity in these input pixel units. To measure the right eye and
 check left/right consistency, a second inference uses exchanged, horizontally
 mirrored images. Its output is mirrored back and negated. This supports a
 policy using the physical right eye without sampling a left-eye depth map at

@@ -1,6 +1,7 @@
 """Receiver process isolation and coherent slots, using fake ROS modules only."""
 
 import fcntl
+import importlib.util
 import os
 import time
 from pathlib import Path
@@ -150,8 +151,10 @@ def test_slot_rejects_wrong_sensor_dimensions(tmp_path):
 
 def fake_ros(tmp_path, monkeypatch, routing=None):
     """Only the child sees these packages. No ROS node or hardware can be created."""
+    real_package = Path(importlib.util.find_spec("linker_lerobot").origin).resolve().parent
     modules = {
-        "linker_lerobot/__init__.py": "",
+        # The fake package shadows ROS; the perception implementation stays real.
+        "linker_lerobot/__init__.py": f"__path__.append({str(real_package)!r})\n",
         "linker_lerobot/ros2/__init__.py": "",
         "linker_lerobot/ros2/latest_cache.py": "class LatestCache:\n    def __init__(self, name): self.name = name\n",
         "sensor_msgs/__init__.py": "",
@@ -164,7 +167,7 @@ from types import SimpleNamespace
 class Ros2Context:
     @classmethod
     def acquire(cls, **kwargs):
-        assert kwargs['node_name'] == 'showharness_stereo_receiver'
+        assert kwargs['node_name'] == 'linker_stereo_receiver'
         assert kwargs['install_signal_handlers'] is False
         if os.environ.get('STEREO_TEST_START_FAILURE'):
             raise RuntimeError('mock receiver startup failed')
@@ -354,7 +357,7 @@ def test_receiver_requests_the_raw_image_udp_profile(monkeypatch, tmp_path):
         "FASTDDS_BUILTIN_TRANSPORTS",
     ):
         monkeypatch.delenv(key, raising=False)
-    monkeypatch.setattr(stereo_source, "image_transport_profile", lambda: profile)
+    monkeypatch.setattr("linker_lerobot.perception.capture.image_transport_profile", lambda: profile)
 
     environment = stereo_source.receiver_environment()
     assert environment["FASTRTPS_DEFAULT_PROFILES_FILE"] == str(profile)
@@ -369,7 +372,7 @@ def test_receiver_keeps_an_operator_dds_profile(monkeypatch, tmp_path):
     monkeypatch.setenv("FASTDDS_DEFAULT_PROFILES_FILE", str(profile))
     monkeypatch.delenv("FASTRTPS_DEFAULT_PROFILES_FILE", raising=False)
     monkeypatch.setattr(
-        stereo_source, "image_transport_profile",
+        "linker_lerobot.perception.capture.image_transport_profile",
         Mock(side_effect=AssertionError("operator profile must win")),
     )
 

@@ -20,10 +20,10 @@ from scipy.spatial.transform import Rotation, Slerp
 from core.linker.hand_kinematics import DEFAULT_ACTIVE_JOINTS
 from core.linker.linker_interface import MotionBlockedError
 from interpreters.real_atomic_controller import AtomicStepResult
+from linker_lerobot.perception import CAMERA_FRAME
 
 PLAN_SCHEMA = "universal-retarget/hand-grasp-plan/v2"
 LEFT_PLAN_SCHEMA = "show-harness/o6-left-grasp-plan/v1"
-CAMERA_FRAME = "show_harness_head_rectified_left"
 O6_PASSIVE_JOINTS = ("thumb_ip", "index_dip", "middle_dip", "ring_dip", "pinky_dip")
 O6_PLAN_JOINTS = frozenset("rh_" + name for name in (*DEFAULT_ACTIVE_JOINTS, *O6_PASSIVE_JOINTS))
 

@@ -7,13 +7,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
 from pathlib import Path
 
-import cv2
 import numpy as np
 
 from core.linker.view_geometry import transform_matrix
+from linker_lerobot.perception import StereoCalibration
 
 CAMERAS = {"agentview": "head", "wrist_left": "wrist_left", "wrist_right": "wrist_right"}
 
@@ -22,38 +21,6 @@ def rotation_transform(rotation):
     result = np.eye(4)
     result[:3, :3] = rotation
     return transform_matrix(result)
-
-
-@dataclass
-class StereoCalibration:
-    camera: str
-    size: tuple[int, int]
-    K: tuple[np.ndarray, np.ndarray]
-    D: tuple[np.ndarray, np.ndarray]
-    R: tuple[np.ndarray, np.ndarray]
-    P: tuple[np.ndarray, np.ndarray]
-    parent_T_rect_left: np.ndarray
-    parent_frame: str
-
-    @property
-    def baseline_m(self):
-        return float(-self.P[1][0, 3] / self.P[1][0, 0])
-
-    def rectified_pixel(self, raw_uv, eye: int, width: int):
-        scale = width / self.size[0]
-        size = (width, round(self.size[1] * scale))
-        affine = np.array(
-            [
-                [scale, 0, (scale - 1) / 2],
-                [0, size[1] / self.size[1], (size[1] / self.size[1] - 1) / 2],
-                [0, 0, 1],
-            ]
-        )
-        intrinsic = affine @ self.P[eye][:, :3]
-        uv = cv2.undistortPoints(
-            np.asarray(raw_uv, float).reshape(1, 1, 2), self.K[eye], self.D[eye], R=self.R[eye], P=intrinsic
-        ).reshape(2)
-        return uv
 
 
 class CalibrationBundle:

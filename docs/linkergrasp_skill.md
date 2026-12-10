@@ -68,8 +68,8 @@ applies the original `T_anchor_capture` once. It exports `lh_*` names and
 the schema/side pairing, installed hand side, palm frame and all joint names
 before any approach or hand reshape, then composes the measured world-camera
 transform with the **left** TCP-to-palm mount. Reflections are rejected as
-rotation matrices. No right joint angles, right arm target, or Luban execution
-offsets are repurposed for the left hand.
+rotation matrices. No right joint angles, right arm target, or original-planner
+execution offsets are repurposed for the left hand.
 
 ## Configuration
 
