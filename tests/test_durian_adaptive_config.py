@@ -113,6 +113,19 @@ def test_durian_task_keeps_stage_planning_and_requests_the_supported_skill(profi
     assert task != profiles["recorded"]["task"]
 
 
+def test_placement_completion_is_observable_when_the_container_hides_the_underside(profiles):
+    for profile in ("durian", "left", "left_adaptive"):
+        task = profiles[profile]["task"]
+        assert "visible outline is inside" in task
+        assert "do not wait for a visible support gap" in task
+    for planner_name in ("subgoal_planner_dual.txt", "subgoal_planner.txt"):
+        planner = (
+            CONFIGS.parent / "plugins/subgoal" / planner_name
+        ).read_text(encoding="utf-8")
+        assert "do NOT require the hidden underside" in planner
+    assert "hidden underside" in profiles["durian"]["task"]
+
+
 def test_left_trial_uses_recorded_left_grasp_and_selects_only_left_backends(profiles):
     left, recorded = profiles["left"], profiles["recorded"]
     assert left["linker"]["active_sides"] == ["left"]

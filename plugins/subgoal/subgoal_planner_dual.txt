@@ -56,6 +56,8 @@ Return a JSON plan with one ordered stage track PER ARM. The two tracks execute 
 -ALL completion conditions MUST be strictly judgeable from raw 2D images
 -The front view CANNOT show how far apart the two grippers are (no depth). Any condition about one arm reaching the other must instead be "<object> is visible in the <left|right> wrist view"
 -Movement stages: End with a stable visual spatial relation, NOT a gripper event
+-For PLACE into a container, do NOT require the hidden underside or a visible support gap. Use a visible relation such as "the fruit's visible outline is inside the rim and the fingertips are at the rim"; the separate RELEASE stage follows
+-Do NOT write "wait until the base/support is visible" or "if support is unclear, do not release" for a container whose rim hides the underside; the visible rim relation is the completion criterion
 -MUST distinguish among similar objects, and between the two arms
 
 Return JSON ONLY.

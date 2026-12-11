@@ -38,6 +38,7 @@ Return an ordered JSON plan:
 -ALL completion conditions MUST be strictly judgeable from raw 2D images
 -Movement stages: End with a stable visual spatial relation, NOT a gripper event
 -Set-aside placements: If moving an object to another location, ensure it is placed away from the origin point on the table
+-For PLACE into a container, do NOT require the hidden underside or a visible support gap. Use a visible relation such as "the object's visible outline is inside the rim and the fingertips are at the rim"; the separate RELEASE stage follows
 -MUST distinguish among similar objects
 
 Return JSON ONLY.

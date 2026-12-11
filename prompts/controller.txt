@@ -31,6 +31,7 @@ C) MV_UP when:
 ATTENTION:
 {mem_text_rules}
 - DONE only when "DONE WHEN" is already visible in the images
+- In PLACE, "supported" means the visible rim relation, not the hidden underside. When the object's visible outline is inside the container rim and the fingertips are at the rim, DONE the PLACE stage and RELEASE; do not hold for a support gap that cannot be seen
 
 GRIPPER:
 - GRASP when BOTH AgentView and Wrist view confirm the {affordance} is clearly between the center of two grippers

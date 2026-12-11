@@ -43,6 +43,7 @@ COORDINATION:
 ATTENTION:
 {mem_rules}
 - DONE is per arm, only when its "DONE WHEN" is already visible in the images
+- In PLACE, "supported" means the visible rim relation, not the hidden underside. When the fruit's visible outline is inside the container rim and the fingertips are at the rim, DONE the PLACE stage and RELEASE; do not hold for a support gap that cannot be seen
 - After a RELEASE, MV_UP first, then judge where the object rests; if it missed the destination, the stage is NOT done
 - STAGE is WAIT -> STILL, its DONE WHEN is the other arm's doing; already-placed contact needs no re-pressing
 

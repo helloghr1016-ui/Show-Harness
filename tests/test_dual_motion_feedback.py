@@ -376,6 +376,16 @@ class DualMotionFeedbackTests(unittest.TestCase):
         self.assertEqual(len(logger.records), 1)
         self.assertEqual(homes, [])
 
+    def test_place_stage_renders_visible_rim_completion_not_hidden_support(self):
+        runner, _, _ = _runner([])
+        runner.arms["right"].subgoal = Subgoal(
+            "seat", "tray", "rim", "PLACE", "lower into the tray", "seated"
+        )
+        text = runner._recovery_prompt("right")
+        self.assertIn("PLACE CRITERION", text)
+        self.assertIn("visible outline is inside the rim", text)
+        self.assertIn("do not hold for a support gap that cannot be seen", text)
+
 
 if __name__ == "__main__":
     unittest.main()
