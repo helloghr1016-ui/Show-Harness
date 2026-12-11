@@ -46,6 +46,12 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+if __name__ == "__main__":
+    # Must precede numpy/scipy/cv2: BLAS fixes its thread-pool size at import time.
+    from core.runtime_limits import limit_thread_pools
+
+    limit_thread_pools()
+
 import core.ui.console as console
 from core.config import load_secrets_env, load_yaml
 from core.record.episode_logger import EpisodeLogger

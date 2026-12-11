@@ -462,3 +462,57 @@ def test_session_passes_captured_pixels_and_their_scene_to_the_controller():
     assert obs["agentview"] is frame and obs["depth_scene"] is scene
     assert obs["image_metadata"]["agentview"]["capture_timestamp_ns"] == 123
     assert [call.args[0] for call in session._frame.call_args_list] == ["wrist_left", "wrist_right"]
+
+
+def _headless_depth_session(scene, images, cached=None):
+    session = DualLinkerSession.__new__(DualLinkerSession)
+    session._connected = True
+    session._obs_lock = threading.Lock()
+    session.config = SimpleNamespace(
+        front_camera="head_left",
+        wrist_cameras={"left": "left_left", "right": "right_left"},
+        use_mock_cameras=False,
+        connect_preset_cameras=False,
+        observation_resolution=256,
+    )
+    session.depth_provider = SimpleNamespace(
+        capture=Mock(return_value=(images, scene)),
+        routing={"agentview": {"eye": 0}},
+    )
+    session._view_sizes = Mock(return_value={})
+    session._last_depth_view = dict(cached or {})
+    session._arm_state = Mock(return_value={})
+    return session
+
+
+def test_headless_depth_session_reuses_the_last_frame_when_a_view_drops():
+    frame = np.full((256, 256, 3), 50, np.uint8)
+    wrist = np.full((256, 256, 3), 60, np.uint8)
+    scene = SimpleNamespace(
+        mapping={"agentview": {"output_shape": [256, 256]}},
+        pairs={"agentview": {"metadata": {"source_stamp_ns": [123, 123]}}},
+        errors={"wrist_left": "stale pair", "wrist_right": "stale pair"},
+    )
+    cached_metadata = {"capture_time_known": True, "capture_timestamp_ns": 7}
+    session = _headless_depth_session(
+        scene,
+        {"agentview": frame},
+        {
+            "wrist_left": (wrist, dict(cached_metadata)),
+            "wrist_right": (wrist, dict(cached_metadata)),
+        },
+    )
+    obs = session.get_observation()
+    assert obs["agentview"] is frame
+    assert obs["wrist_left"] is wrist and obs["wrist_right"] is wrist
+    assert obs["depth_scene"] is scene
+    assert obs["image_metadata"]["wrist_left"]["stale"] is True
+    assert obs["image_metadata"]["wrist_left"]["missing_depth_error"] == "stale pair"
+    assert obs["image_metadata"]["wrist_left"]["capture_timestamp_ns"] == 7
+
+
+def test_headless_depth_session_without_any_view_fails_closed():
+    scene = SimpleNamespace(mapping={}, pairs={}, errors={"agentview": "no pair"})
+    session = _headless_depth_session(scene, {})
+    with pytest.raises(RuntimeError, match="preset cameras are disabled"):
+        session.get_observation()

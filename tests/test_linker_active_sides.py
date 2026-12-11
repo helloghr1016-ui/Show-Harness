@@ -52,6 +52,103 @@ def test_rig_selects_one_side_before_constructing_backends(side):
     robot.connect.assert_called_once_with()
 
 
+def test_connect_can_skip_the_preset_cameras():
+    rig = LinkerRig(
+        LinkerRigConfig(preset_path="unused", mock=True, active_sides=["left"])
+    )
+    connection = SimpleNamespace(side="both", cameras={"head_left": object()})
+    robot = SimpleNamespace(connect=Mock(), disconnect=Mock())
+    seen = {}
+
+    def construct(config):
+        seen["cameras"] = config.cameras
+        robot.sides = ("left",)
+        robot.arms = {"left": SimpleNamespace(configure_command_period=Mock())}
+        return robot
+
+    with patch("core.linker.linker_interface.load_preset"), \
+            patch("linker_lerobot.scripts.policy_session.robot_config", return_value=connection), \
+            patch("linker_lerobot.robots.linker_arm_hand.LinkerArmHandRobot", side_effect=construct), \
+            patch.object(rig, "_setup_frames"), patch.object(rig, "_setup_side"), \
+            patch.object(rig, "_setup_hand_guard"), patch.object(rig, "_validate_gestures"), \
+            patch("core.linker.linker_interface.threading.Thread"):
+        rig.connect(connect_cameras=False)
+        rig.close()
+    assert seen["cameras"] == {}
+
+
+def test_session_without_preset_cameras_reads_sizes_from_the_preset_file(tmp_path):
+    preset = tmp_path / "preset.json"
+    preset.write_text(json.dumps({"robot": {"cameras": {
+        "head_left": {"width": 640, "height": 394},
+        "left_left": {"width": 640, "height": 400},
+        "right_left": {"width": 640, "height": 400},
+    }}}))
+    cfg = DualLinkerSessionConfig(
+        rig=LinkerRigConfig(preset_path=str(preset), active_sides=["left"]),
+        connect_preset_cameras=False,
+    )
+    session = DualLinkerSession(cfg)
+    session._resolve_begin_joints = Mock(return_value={"left": [0.0]})
+    session.rig.connect = Mock()
+    session.rig.robot = SimpleNamespace(cameras={})
+    view = Mock()
+    view.get_gripper_position.return_value = [0.08]
+    session.rig.views = {"left": view}
+    session.depth_provider = SimpleNamespace(prepare=Mock(), connect=Mock())
+    session.connect()
+    session.rig.connect.assert_called_once_with(connect_cameras=False)
+    assert session._view_sizes() == {
+        "agentview": (640, 394),
+        "wrist_left": (640, 400),
+        "wrist_right": (640, 400),
+    }
+
+
+def test_session_without_preset_cameras_fails_when_display_sizes_are_missing(tmp_path):
+    preset = tmp_path / "preset.json"
+    preset.write_text(json.dumps({"robot": {"cameras": {
+        "head_left": {"width": 640, "height": 394},
+    }}}))
+    cfg = DualLinkerSessionConfig(
+        rig=LinkerRigConfig(preset_path=str(preset), active_sides=["left"]),
+        connect_preset_cameras=False,
+    )
+    session = DualLinkerSession(cfg)
+    session._resolve_begin_joints = Mock(return_value={"left": [0.0]})
+    session.rig.connect = Mock()
+    session.rig.robot = SimpleNamespace(cameras={})
+    view = Mock()
+    view.get_gripper_position.return_value = [0.08]
+    session.rig.views = {"left": view}
+    session.depth_provider = SimpleNamespace(prepare=Mock(), connect=Mock())
+    with pytest.raises(ValueError, match="no width/height"):
+        session.connect()
+    session.depth_provider.connect.assert_not_called()
+
+
+@pytest.mark.parametrize("mode,no_show,depth,expected", [
+    ("B", True, True, False),
+    ("B", False, True, True),
+    ("B", True, False, True),
+    ("A", True, True, True),
+])
+def test_headless_depth_session_skips_preset_cameras(mode, no_show, depth, expected):
+    args = SimpleNamespace(
+        mode=mode, no_show=no_show, mock_robot=False, mock_cameras=False,
+        no_z_floor=False, z_floor_m=None, read_only_feedback=False,
+    )
+    robot_cfg = {
+        "linker": {"preset_path": "unused", "active_sides": ["left"]},
+        "robot": {},
+        "hand": {},
+    }
+    with patch("core.linker.stereo_depth.DepthConfig.from_dict",
+               return_value=object() if depth else None):
+        cfg = linker_dual_session_config(robot_cfg, args)
+    assert cfg.connect_preset_cameras is expected
+
+
 def test_connect_pauses_commands_while_starting_the_stereo_source():
     cfg = DualLinkerSessionConfig(
         rig=LinkerRigConfig(preset_path="unused", active_sides=["left"]),

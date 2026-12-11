@@ -53,6 +53,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+if __name__ == "__main__":
+    # Must precede numpy/scipy/cv2: BLAS fixes its thread-pool size at import time.
+    # The 50 Hz hand FK and DLS IK are small-matrix operations; an OpenBLAS pool of
+    # one worker per core saturates the machine and starves the desktop compositor.
+    from core.runtime_limits import limit_thread_pools
+
+    limit_thread_pools()
+
 import core.ui.console as console
 from core.config import load_secrets_env, load_yaml
 from core.view_guidance import prepare_controller_prompt, resolve_view_guidance, validate_motion_conventions

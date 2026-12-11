@@ -58,6 +58,13 @@ when its parent dies. The depth model remains a separate, shared model worker.
 Calibrated depth limits the robot process's OpenCV pool to one CPU thread before
 hardware connection. This keeps image rectification, resizing and filtering
 from starting a machine-sized thread pool alongside feedback and validation.
+The run entry points (`scripts/run_real*.py`) also cap the BLAS/OpenMP pools
+before importing numpy/scipy and cap OpenCV unconditionally. Hand forward
+kinematics and the DLS IK are small-matrix operations at 50 Hz; an OpenBLAS
+pool of one worker per logical CPU spreads them across every core and starves
+the desktop compositor, while single-threaded is measurably faster at this
+size. Operator-provided `OMP_NUM_THREADS`/`OPENBLAS_NUM_THREADS`/`MKL_NUM_THREADS`
+values take precedence.
 The existing arm feedback freshness limit is unchanged: delayed robot feedback
 still stops execution, with its observed age included in the error message.
 
@@ -66,7 +73,12 @@ existing camera profile, with the existing resize and square padding. Its image
 comes from the same stereo capture used for that camera's depth. The code maps
 policy pixels back through padding, resizing and rotation before applying
 distortion correction. A missing pair can fall back to the ordinary RGB view,
-but that fallback has no usable depth evidence.
+but that fallback has no usable depth evidence. In a headless mode-B run
+(`--no-show`) with calibrated depth, the three preset camera backends are not
+connected at all, so the stereo capture is the only image source. A view that
+temporarily misses its pair reuses the last depth-derived frame for that view
+and marks it `stale` with the capture error; before any such frame exists the
+session fails closed and names the missing view.
 
 The configured matcher computes rectified disparities at a default width of 640 pixels. Depth uses
 `Z = focal_length * baseline / disparity`; baseline and final translations use

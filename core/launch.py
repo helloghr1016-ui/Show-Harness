@@ -1112,17 +1112,29 @@ def linker_dual_session_config(
     rig_kwargs["mock"] = bool(args.mock_robot or rb.get("use_mock_robot", False))
     rig_kwargs.setdefault("open_width_m", float(robot_cfg.get("open_width_m", 0.08)))
     cams = lk.get("cameras", {}) or {}
+    depth = DepthConfig.from_dict(robot_cfg.get("calibrated_depth"))
+    use_mock_cameras = bool(args.mock_cameras or rb.get("use_mock_cameras", False))
+    # Headless calibrated-depth mode B takes its policy images from the stereo
+    # source, so the preset cameras' three full-resolution decode threads would
+    # only burn CPU. The live view (mode B without --no-show) still needs them.
+    connect_preset_cameras = not (
+        depth is not None
+        and str(getattr(args, "mode", "B")).upper() == "B"
+        and bool(getattr(args, "no_show", False))
+        and not use_mock_cameras
+    )
     return DualLinkerSessionConfig(
         rig=LinkerRigConfig(**rig_kwargs),
         station_dir=lk.get("station_dir"),
-        use_mock_cameras=bool(args.mock_cameras or rb.get("use_mock_cameras", False)),
+        use_mock_cameras=use_mock_cameras,
         front_camera=str(cams.get("front", "head_left")),
         wrist_cameras={
             "left": str(cams.get("wrist_left", "left_left")),
             "right": str(cams.get("wrist_right", "right_left")),
         },
         observation_resolution=int(robot_cfg.get("camera_resolution", 256)),
-        calibrated_depth=DepthConfig.from_dict(robot_cfg.get("calibrated_depth")),
+        calibrated_depth=depth,
+        connect_preset_cameras=connect_preset_cameras,
         verbose=True,
     )
 

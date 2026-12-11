@@ -39,7 +39,16 @@ def _fake_rig(tmp_path, pause):
         _stop=threading.Event(),
         set_arm_joints=Mock(side_effect=record("arm")),
         set_hand_target=Mock(side_effect=record("hand")),
-        wait_feedback_ready=Mock(side_effect=lambda sides: calls.append(("wait", tuple(sides), pause.is_set()))),
+        wait_feedback_ready=Mock(
+            side_effect=lambda sides: calls.append(
+                ("wait_feedback", tuple(sides), pause.is_set())
+            )
+        ),
+        wait_recovery_ready=Mock(
+            side_effect=lambda sides: calls.append(
+                ("wait_recovery", tuple(sides), pause.is_set())
+            )
+        ),
     )
     return rig, calls
 
@@ -81,14 +90,17 @@ def test_restore_syncs_targets_while_paused_then_waits_for_feedback(tmp_path):
         session.restore_initial_pose()
 
     # Both arm and hand targets are overwritten with the restored measurement,
-    # and this happens before the JTC stream resumes.
+    # then both readiness waits run, all before the JTC stream resumes.
     assert calls[:4] == [
         ("arm", "left", True, (0.11, 0.22)),
         ("hand", "left", True, (0.31,)),
         ("arm", "right", True, (-0.1, 0.2)),
         ("hand", "right", True, (0.4,)),
     ]
-    assert calls[4:] == [("wait", ("left", "right"), False)]
+    assert calls[4:] == [
+        ("wait_feedback", ("left", "right"), True),
+        ("wait_recovery", ("left", "right"), True),
+    ]
     assert not pause.is_set()
     assert restore.call_count == 2
 
@@ -129,7 +141,7 @@ def test_restore_failure_keeps_finished_side_aligned_and_clears_pause(tmp_path):
 
     assert ("arm", "left", True, (0.11, 0.22)) in calls
     assert ("hand", "left", True, (0.31,)) in calls
-    assert not any(call[0] == "wait" for call in calls)
+    assert not any(call[0].startswith("wait") for call in calls)
     assert not pause.is_set()
 
 

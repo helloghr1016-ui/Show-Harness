@@ -62,6 +62,10 @@ class DualLinkerSessionConfig:
     )
     observation_resolution: Optional[int] = 256
     calibrated_depth: DepthConfig | None = None
+    # Headless calibrated-depth runs take their policy images from the stereo
+    # source; connecting the preset compressed cameras would only run three
+    # full-resolution decode threads nobody reads. The live view needs them.
+    connect_preset_cameras: bool = True
     verbose: bool = True
 
 
@@ -75,6 +79,10 @@ class DualLinkerSession:
         self._mock_cams: dict[str, Any] = {}
         self._connected = False
         self._obs_lock = threading.Lock()
+        self._preset_camera_cache: Optional[dict[str, Any]] = None
+        # Last successfully captured depth-derived policy frame per view. It is
+        # the only fallback when the preset cameras are disconnected.
+        self._last_depth_view: dict[str, tuple[np.ndarray, dict]] = {}
         # Validate files and pixel conventions before connecting/homing any hardware.
         self.depth_provider = CalibratedDepth(config.calibrated_depth) if config.calibrated_depth else None
 
@@ -98,7 +106,7 @@ class DualLinkerSession:
         # fault before the restore even begins (observed at startup). Keep the
         # command stream paused until all of that startup work is done.
         with self.rig.command_pause():
-            self.rig.connect()
+            self.rig.connect(connect_cameras=cfg.connect_preset_cameras)
             self.robots = {}
             for side in self.active_sides:
                 self.robots[side] = self.rig.views[side]
@@ -110,13 +118,28 @@ class DualLinkerSession:
                 self._log("[dual-session] MOCK cameras (front + both wrists)")
                 for key in ("agentview", "wrist_left", "wrist_right"):
                     self._mock_cams[key] = camera_utils.MockCamera(width=640, height=480)
-            else:
+            elif cfg.connect_preset_cameras:
                 names = [cfg.front_camera, *cfg.wrist_cameras.values()]
                 missing = [n for n in names if n not in self.rig.robot.cameras]
                 if missing:
                     raise ValueError(
                         f"cameras {missing} are not in the preset; it has "
                         f"{sorted(self.rig.robot.cameras)}"
+                    )
+            else:
+                # The preset file still defines each camera's display geometry.
+                # Without it the depth policy image would silently use a
+                # different aspect/padding than the calibrated policy expects.
+                sizes = self._view_sizes()
+                missing = [
+                    key for key in ("agentview", "wrist_left", "wrist_right")
+                    if key not in sizes
+                ]
+                if missing:
+                    raise ValueError(
+                        f"preset cameras are disabled but the preset has no width/height for "
+                        f"{missing}; calibrated depth needs them to reproduce the policy "
+                        "image geometry"
                     )
             if self.depth_provider is not None and not cfg.use_mock_cameras:
                 self.depth_provider.connect()
@@ -238,12 +261,62 @@ class DualLinkerSession:
             values = restored[side]
             self.rig.set_arm_joints(side, values["arm"])
             self.rig.set_hand_target(side, values["hand"])
-        self.rig._command_pause.clear()
-        # The SDK action can leave cached arm/hand feedback stale for a moment;
-        # the runner reads hand_q/arm_q immediately in its first RELEASE.
+        # The SDK action can leave cached arm/hand feedback and the recovery
+        # safety profile/state stale for a moment. Wait for both BEFORE resuming
+        # the command stream; the runner reads hand_q/arm_q immediately in its
+        # first RELEASE and the first target validation needs a ready profile.
         self.rig.wait_feedback_ready(sides)
+        self.rig.wait_recovery_ready(sides)
+        self.rig._command_pause.clear()
 
     # -- observations ------------------------------------------------------------
+    def _camera_specs(self) -> dict[str, Any]:
+        """Preset camera entries, readable even when their backends are disabled."""
+        cache = getattr(self, "_preset_camera_cache", None)
+        if cache is None:
+            path = getattr(getattr(self.config, "rig", None), "preset_path", None)
+            if not path:
+                return {}
+            preset = json.loads(Path(path).read_text(encoding="utf-8"))
+            cameras = (preset.get("robot") or {}).get("cameras") or {}
+            cache = cameras if isinstance(cameras, dict) else {}
+            self._preset_camera_cache = cache
+        return cache
+
+    def _view_sizes(
+        self, views: tuple[str, ...] = ("agentview", "wrist_left", "wrist_right")
+    ) -> dict[str, tuple[int, int]]:
+        """Policy display size per view, from the live camera or the preset file.
+
+        The depth capture uses these sizes to reproduce the preset camera's
+        display geometry. They are still available when the preset camera
+        backends are deliberately not connected.
+        """
+        cfg = self.config
+        names = {
+            "agentview": cfg.front_camera,
+            **{"wrist_" + side: name for side, name in cfg.wrist_cameras.items()},
+        }
+        rig = getattr(self, "rig", None)
+        connected = getattr(getattr(rig, "robot", None), "cameras", {}) or {}
+        specs = self._camera_specs()
+        sizes: dict[str, tuple[int, int]] = {}
+        for view in views:
+            name = names[view]
+            camera = connected.get(name)
+            if camera is not None:
+                width, height = getattr(camera, "width", None), getattr(camera, "height", None)
+            else:
+                spec = specs.get(name) or {}
+                width, height = spec.get("width"), spec.get("height")
+            try:
+                width, height = int(width), int(height)
+            except (TypeError, ValueError):
+                continue
+            if width > 0 and height > 0:
+                sizes[view] = (width, height)
+        return sizes
+
     def _frame(self, key: str, metadata: dict | None = None) -> np.ndarray:
         cfg = self.config
         read_started = time.monotonic()
@@ -251,7 +324,17 @@ class DualLinkerSession:
         if cfg.use_mock_cameras:
             _, frame, _ = self._mock_cams[key].read()
         else:
-            frame = self.rig.read_camera(name)
+            rig = getattr(self, "rig", None)
+            cameras = getattr(getattr(rig, "robot", None), "cameras", None)
+            preset_cameras = getattr(
+                getattr(self, "config", None), "connect_preset_cameras", True
+            )
+            if not preset_cameras or (cameras is not None and name not in cameras):
+                raise RuntimeError(
+                    f"preset camera {name!r} is not connected; this session runs "
+                    "without preset cameras (calibrated depth supplies policy images)"
+                )
+            frame = rig.read_camera(name)
         read_finished = time.monotonic()
         frame = np.asarray(frame)
         height, width = frame.shape[:2]
@@ -302,11 +385,7 @@ class DualLinkerSession:
                     "agentview": self.config.front_camera,
                     **{"wrist_" + side: name for side, name in self.config.wrist_cameras.items()},
                 }
-                sizes = {}
-                if not self.config.use_mock_cameras:
-                    for key, name in names.items():
-                        cam = self.rig.robot.cameras[name]
-                        sizes[key] = (cam.width, cam.height)
+                sizes = {} if self.config.use_mock_cameras else self._view_sizes()
                 depth_images, depth_scene = self.depth_provider.capture(
                     self.config.observation_resolution, sizes
                 )
@@ -319,10 +398,45 @@ class DualLinkerSession:
                         "physical_eye": "left" if eye == 0 else "right",
                         "clock_domain": "ros_header_unverified",
                     }
-            obs: dict[str, Any] = {
-                key: depth_images[key] if key in depth_images else self._frame(key, metadata)
-                for key in ("agentview", "wrist_left", "wrist_right")
-            }
+            obs: dict[str, Any] = {}
+            preset_cameras = getattr(
+                getattr(self, "config", None), "connect_preset_cameras", True
+            )
+            last_depth_view = getattr(self, "_last_depth_view", None)
+            for key in ("agentview", "wrist_left", "wrist_right"):
+                if key in depth_images:
+                    obs[key] = depth_images[key]
+                    if last_depth_view is not None and key in metadata:
+                        last_depth_view[key] = (
+                            np.array(depth_images[key], copy=True), dict(metadata[key])
+                        )
+                elif preset_cameras or self.config.use_mock_cameras:
+                    obs[key] = self._frame(key, metadata)
+                else:
+                    # No preset camera fallback in this headless depth session:
+                    # reuse the last depth-derived frame, marked stale, so the
+                    # model still sees the same physical view; the depth scene
+                    # carries the capture error for the runner's intervention
+                    # logic. Never substitute a different camera's pixels.
+                    cached = last_depth_view.get(key) if last_depth_view is not None else None
+                    if cached is None:
+                        reason = ""
+                        if depth_scene is not None:
+                            reason = depth_scene.errors.get(key, "")
+                        raise RuntimeError(
+                            "calibrated depth is missing for "
+                            f"{key}{(': ' + reason) if reason else ''}; preset cameras "
+                            "are disabled in this headless depth session"
+                        )
+                    image, cached_metadata = cached
+                    stale = dict(cached_metadata)
+                    stale["stale"] = True
+                    if depth_scene is not None:
+                        stale["missing_depth_error"] = depth_scene.errors.get(
+                            key, "missing pair"
+                        )
+                    metadata[key] = stale
+                    obs[key] = image
             for side in SIDES:
                 obs[side] = self._arm_state(side)
             obs["image_metadata"] = metadata
@@ -341,10 +455,9 @@ class DualLinkerSession:
         with self._obs_lock:
             if getattr(self, "depth_provider", None) is None:
                 raise RuntimeError("Grasp capture requires calibrated depth")
-            sizes = {}
-            if not self.config.use_mock_cameras:
-                camera = self.rig.robot.cameras[self.config.front_camera]
-                sizes["agentview"] = (camera.width, camera.height)
+            sizes = (
+                {} if self.config.use_mock_cameras else self._view_sizes(("agentview",))
+            )
             images, scene = self.depth_provider.capture(
                 self.config.observation_resolution, sizes, views=("agentview",)
             )
