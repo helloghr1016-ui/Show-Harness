@@ -94,6 +94,21 @@ def test_config_requires_registration_and_supported_runtime():
         AdaptiveGraspPlugin.from_config(cfg, "linker")
 
 
+def test_adaptive_grasp_settings_accept_device_and_planning_threads():
+    cfg = config()
+    cfg["adaptive_grasp"].update(device="cuda", planning_threads=3)
+    plugin = AdaptiveGraspPlugin.from_config(cfg, "linker")
+    assert plugin.settings["device"] == "cuda"
+    assert plugin.settings["planning_threads"] == 3
+    cfg["adaptive_grasp"]["device"] = "gpu"
+    with pytest.raises(ValueError, match="device"):
+        AdaptiveGraspPlugin.from_config(cfg, "linker")
+    cfg["adaptive_grasp"]["device"] = "cuda"
+    cfg["adaptive_grasp"]["planning_threads"] = 0
+    with pytest.raises(ValueError, match="planning_threads"):
+        AdaptiveGraspPlugin.from_config(cfg, "linker")
+
+
 def test_left_skill_is_explicitly_enabled_and_offers_no_right_action():
     cfg = config()
     cfg["adaptive_grasp"]["sides"] = ["left"]
@@ -264,6 +279,19 @@ def test_successful_close_records_the_grasped_object_offset(tmp_path):
     target = np.asarray(outcome.skill_record["target_world_m"])
     np.testing.assert_allclose(offset, target - result.post_pose[:3], atol=1e-9)
     np.testing.assert_allclose(outcome.skill_record["fruit_offset_tcp"], offset)
+
+
+def test_clear_fruit_offset_forgets_only_the_requested_side():
+    plugin, _ = skill_plugin(max_attempts=1)
+    plugin._fruit_offset_tcp = {
+        "left": np.array([0.01, 0.02, 0.03]),
+        "right": np.array([0.04, 0.05, 0.06]),
+    }
+    plugin.clear_fruit_offset("right")
+    assert plugin.fruit_offset_tcp("right") is None
+    np.testing.assert_allclose(plugin.fruit_offset_tcp("left"), [0.01, 0.02, 0.03])
+    plugin.clear_fruit_offset()
+    assert plugin.fruit_offset_tcp("left") is None
 
 
 def test_driver_fault_propagates_after_execution_starts(tmp_path):

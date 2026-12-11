@@ -46,6 +46,17 @@ class AdaptiveGraspPlugin:
         value = self._fruit_offset_tcp.get(side)
         return None if value is None else np.array(value, copy=True)
 
+    def clear_fruit_offset(self, side=None):
+        """Forget a measured fruit offset after release or before a new grasp.
+
+        The offset is rigid only for the grasp that measured it. A later manual
+        grasp (or a retried skill) must not inherit the previous object point.
+        """
+        if side is None:
+            self._fruit_offset_tcp.clear()
+        else:
+            self._fruit_offset_tcp.pop(side, None)
+
     @classmethod
     def from_config(cls, cfg, hardware, mode="B", client=None):
         enabled = PluginsConfig.from_config(cfg).enabled("adaptive_grasp", default=False)
@@ -66,7 +77,7 @@ class AdaptiveGraspPlugin:
         unknown = set(raw) - {
             "repo_path", "python_executable", "planning_timeout_s", "checkpoint",
             "calibration_world_to_runtime_world", "max_target_shift_m", "max_attempts_per_stage",
-            "execution", "sides",
+            "execution", "sides", "device", "planning_threads",
         }
         if unknown:
             raise ValueError(f"Unknown adaptive_grasp settings: {sorted(unknown)}")
@@ -80,6 +91,14 @@ class AdaptiveGraspPlugin:
         if not set(sides).issubset(active):
             raise ValueError("adaptive_grasp.sides must be enabled in linker.active_sides")
         settings["sides"] = list(sides)
+        device = raw.get("device", "auto")
+        if device not in {"auto", "cpu", "cuda"}:
+            raise ValueError("adaptive_grasp.device must be auto, cpu or cuda")
+        settings["device"] = device
+        planning_threads = raw.get("planning_threads", 4)
+        if type(planning_threads) is not int or not 1 <= planning_threads <= 8:
+            raise ValueError("adaptive_grasp.planning_threads must be an integer from 1 to 8")
+        settings["planning_threads"] = planning_threads
         repo = Path(raw.get("repo_path", "../LinkerGrasp")).expanduser()
         repo = (ROOT / repo).resolve() if not repo.is_absolute() else repo.resolve()
         if not (repo / "dexHandRetarget/planning/hand_grasp_plan.py").is_file():
@@ -277,6 +296,8 @@ class AdaptiveGraspPlugin:
         from .backend import LinkerGraspPlanner, PlanningPreflightError
 
         record = {"name": "linkergrasp", "status": "rejected", "side": side, "step": step_idx}
+        # A new attempt measures its own fruit point; never reuse the previous grasp's.
+        self.clear_fruit_offset(side)
         directory = None
         execution_started = False
         try:
@@ -337,6 +358,12 @@ class AdaptiveGraspPlugin:
                 calib_dir=plan_source / "calibration", anchor_camera="head",
                 hand_side=side,
                 checkpoint=self.settings.get("checkpoint"),
+                device=self.settings.get("device", "auto"),
+                threads=self.settings.get("planning_threads", 4),
+            )
+            record.update(
+                planning_device=self.settings.get("device", "auto"),
+                planning_threads=self.settings.get("planning_threads", 4),
             )
             # Planning is the expensive, per-stage-bounded step. Consume the
             # attempt now, not when the invocation starts.

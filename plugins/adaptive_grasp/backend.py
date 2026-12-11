@@ -48,6 +48,7 @@ class LinkerGraspPlanner:
         hand_side: str = "right",
         checkpoint: Path | None = None,
         device: str = "auto",
+        threads: int = 4,
         guidance_strength: str | float | None = None,
         gradient_yaw_fraction: float = 0.75,
         sampling_steps: int = 50,
@@ -75,6 +76,11 @@ class LinkerGraspPlanner:
         if device not in {"auto", "cpu", "cuda"}:
             raise ValueError("device must be auto, cpu or cuda")
         self.device = device
+        if isinstance(threads, bool) or not isinstance(threads, int) or not 1 <= threads <= 8:
+            raise ValueError("threads must be an integer from 1 to 8")
+        # Planning inherits an uncapped torch/OpenBLAS pool otherwise and competes
+        # with the 50 Hz control loop while it loads and runs the model.
+        self.threads = threads
         if guidance_strength is None:
             guidance_strength = 0.0 if hand_side == "left" else "auto"
         if guidance_strength != "auto":
@@ -194,8 +200,13 @@ class LinkerGraspPlanner:
                     "DEXHAND_PERSISTENT", "DEXHAND_PERSISTENT_WORKER", "http_proxy", "https_proxy",
                     "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
             environment.pop(key, None)
-        environment.update(PYTHONPATH=str(self.repo_path), PYTHONNOUSERSITE="1",
-                           HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONUNBUFFERED="1")
+        threads = str(int(self.threads))
+        environment.update(
+            PYTHONPATH=str(self.repo_path), PYTHONNOUSERSITE="1",
+            HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", PYTHONUNBUFFERED="1",
+            OMP_NUM_THREADS=threads, OPENBLAS_NUM_THREADS=threads,
+            MKL_NUM_THREADS=threads, NUMEXPR_NUM_THREADS=threads,
+        )
         return environment
 
     @staticmethod

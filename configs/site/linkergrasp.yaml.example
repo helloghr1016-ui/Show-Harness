@@ -10,6 +10,12 @@ adaptive_grasp:
   python_executable: /path/to/universal-retarget-py312/bin/python
   # Optional override; otherwise LinkerGrasp's normal HUG checkpoint is used.
   # checkpoint: /path/to/hug_full.safetensors
+  # HUG/torch device: auto, cpu or cuda. Prefer explicit cuda on a GPU host;
+  # auto silently falls back to CPU and adds its thread pool to the control host.
+  device: auto
+  # Cap the planner subprocesses' torch/OpenBLAS pools (1..8) so the 50 Hz
+  # control loop keeps CPU during model load and inference.
+  planning_threads: 4
 
   # REQUIRED: measured T_runtime_world_calibration_world, metres, column vectors.
   # Runtime world is the z-up frame used by LinkerRig; calibration world is the

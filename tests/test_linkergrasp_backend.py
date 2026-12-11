@@ -71,6 +71,39 @@ def test_pipeline_uses_frozen_pixels_and_exports_only_one_hand_plan(tmp_path, mo
         backend.plan(source, output, (40, 30), (20, 10, 40, 40))
 
 
+def test_planner_forwards_device_and_caps_child_threads(tmp_path, monkeypatch):
+    source = scene(tmp_path)
+    backend = planner(tmp_path, source, device="cuda", threads=3)
+    environment = backend._environment()
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+                 "NUMEXPR_NUM_THREADS"):
+        assert environment[name] == "3"
+    output = tmp_path / "result"
+    calls = []
+    exported = {
+        "schema": "universal-retarget/hand-grasp-plan/v2", "robot": "o6", "hand_side": "right",
+        "camera_frame": "harness_head_rectified_left", "candidate_count": 1,
+        "arm_motion_planned": False, "hardware_commands_generated": False,
+    }
+
+    def run(name, script, arguments, directory, deadline, cancel_event):
+        calls.append(arguments)
+        if name == "05_export":
+            (directory / "hand_grasp_plan.json").write_text(json.dumps(exported))
+
+    monkeypatch.setattr(backend, "_run", run)
+    assert backend.plan(source, output, (40, 30), (20, 10, 40, 40)) == exported
+    generation = calls[2]
+    assert generation[generation.index("--device") + 1] == "cuda"
+
+
+@pytest.mark.parametrize("kwargs", [{"device": "gpu"}, {"threads": 0}, {"threads": 9}, {"threads": True}])
+def test_invalid_planner_device_or_threads_fail_early(tmp_path, kwargs):
+    source = scene(tmp_path)
+    with pytest.raises(ValueError):
+        planner(tmp_path, source, **kwargs)
+
+
 @pytest.mark.parametrize("change", ["wrong_frame", "missing_rectification", "invalid_calibration"])
 def test_guidance_rejects_ambiguous_frames_before_starting_worker(tmp_path, monkeypatch, change):
     source = scene(tmp_path)

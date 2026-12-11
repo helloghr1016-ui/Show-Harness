@@ -86,6 +86,14 @@ the local `configs/site/linkergrasp.yaml` using
   calibration world into LinkerRig's aligned z-up runtime world. Identity must be
   explicitly supplied only when these frames were established as identical.
 - `adaptive_grasp.sides`: list of acting O6 sides (`[left]`, `[right]`, or both).
+- `adaptive_grasp.device`: `auto`, `cpu` or `cuda` for HUG/retargeting. Prefer an
+  explicit `cuda` on a GPU host: `auto` silently falls back to CPU, where the
+  planner's torch/OpenBLAS pools compete with the 50 Hz control loop. An explicit
+  `cuda` fails loudly if the device is unavailable.
+- `adaptive_grasp.planning_threads`: 1..8 (default 4), passed as
+  `OMP_NUM_THREADS`/`OPENBLAS_NUM_THREADS`/`MKL_NUM_THREADS`/`NUMEXPR_NUM_THREADS`
+  to every planning subprocess so model loading and inference leave CPU for the
+  control loop.
 - `hand.floor.<acting_side>` in the existing station file: matching O6 URDF, calibrated
   TCP-to-palm mount and table height. The scalar TCP floor alone cannot guard
   generated wrist orientations and finger shapes.

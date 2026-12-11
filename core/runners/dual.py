@@ -544,6 +544,19 @@ class DualEpisodeRunner:
                     if side in self.visual_grasp:
                         feedback = getattr(getattr(arm.controller, "robot", None), "hand_feedback", None)
                         hand_feedback = feedback() if callable(feedback) else {}
+                        # A completed open hand ends this grasp; the measured fruit
+                        # offset must not leak into a later manual grasp.
+                        clear_offset = getattr(
+                            self.adaptive_grasp_plugin, "clear_fruit_offset", None
+                        )
+                        if (
+                            token == RELEASE_TOKEN
+                            and not self._motion_blocked(result)
+                            and hand_feedback.get("gripper_command_name") == "OPEN"
+                            and hand_feedback.get("hand_action_status") == "completed"
+                            and callable(clear_offset)
+                        ):
+                            clear_offset(side)
                         recovery_token = token
                         if (token == ADAPTIVE_GRASP_TOKEN
                                 and getattr(result, "skill_closed", False)):
