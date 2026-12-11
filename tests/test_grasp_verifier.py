@@ -107,6 +107,39 @@ def test_measured_rotation_can_be_checked_without_translation():
     assert verify_grasp(client_with(), check, *frames[-2:])["state"] == "HELD"
 
 
+def test_blocked_move_with_no_measured_motion_carries_the_previous_held_check():
+    """A guard-stopped step says nothing about retention; the prior check stands."""
+    check, frames = sample_check(
+        actual_delta_m=None,
+        last_move_blocked=True,
+        previous_state="HELD",
+    )
+    result = verify_grasp(client_with(), check, *frames[-2:])
+    assert result["state"] == "HELD"
+    assert result.get("carried") is True
+    assert "blocked" in result["reason"].lower()
+    assert "HELD" in result["reason"]
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"support": "SUPPORTED"},
+        {"finger_relation": "SEPARATE"},
+        {"finger_relation": "SEPARATE", "support": "SUPPORTED", "object_motion": "STAYED"},
+    ],
+)
+def test_blocked_move_does_not_carry_held_past_contradictory_visual_evidence(changes):
+    check, frames = sample_check(
+        actual_delta_m=None,
+        last_move_blocked=True,
+        previous_state="HELD",
+    )
+    result = verify_grasp(client_with(**changes), check, *frames[-2:])
+    assert result["state"] in ("UNKNOWN", "EMPTY")
+    assert not result.get("carried")
+
+
 def test_repeated_frames_cannot_prove_a_measured_lift():
     check, frames = sample_check()
     client = client_with()

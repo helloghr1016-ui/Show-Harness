@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -152,43 +153,105 @@ def measure_depth_evidence(client, scene, subgoals, front, left, right, *, debug
 CARRY_STAGES = ("MOVE", "PLACE")
 
 
+def _finite_vector(value, length):
+    """Finite numeric vector of ``length`` from the JSON-like or numpy boundary.
+
+    The grasp plugin stores the measured TCP->fruit offset as a numpy array; a
+    list/tuple-only check silently discards it and falls back to the bare TCP,
+    which can be several centimetres off and leave the policy unable to centre
+    a carried fruit.
+    """
+    try:
+        if isinstance(value, np.ndarray):
+            if value.size != length:
+                return False
+            array = value.astype(float, copy=False).reshape(-1)
+        elif (
+            isinstance(value, (list, tuple))
+            and len(value) == length
+            and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
+        ):
+            array = np.asarray(value, dtype=float)
+        else:
+            return False
+    except (TypeError, ValueError):
+        return False
+    return bool(np.isfinite(array).all())
+
+
 def _finite_triple(value):
-    return (
-        isinstance(value, (list, tuple))
-        and len(value) == 3
-        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
-        and np.isfinite(value).all()
-    )
+    return _finite_vector(value, 3)
 
 
 def _finite_quaternion(value):
-    return (
-        isinstance(value, (list, tuple))
-        and len(value) == 4
-        and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value)
-        and np.isfinite(value).all()
-        and float(np.linalg.norm(value)) > 1e-9
-    )
+    if not _finite_vector(value, 4):
+        return False
+    return float(np.linalg.norm(np.asarray(value, dtype=float))) > 1e-9
 
 
-def carry_offset_context(measured, eef_pos, motion, eef_quat=None, fruit_offset_tcp=None):
-    """Measured horizontal offset from the carried object to the visible target surface.
+@dataclass(frozen=True)
+class CarryOffset:
+    """Measured horizontal offset from the carried object to the target surface.
 
     A carried fruit can leave the front camera's field of view while the target
-    remains visible. The policy is told to use the front view for X/Y direction, so
-    without this measurement it can only hold and ask for a fresh observation that
-    can never arrive. When the grasp skill recorded the TCP-frame vector to the
+    remains visible. When the grasp skill recorded the TCP-frame vector to the
     fruit point it grounded, that point is used instead of the bare TCP: the hand
     mount offsets the fruit from the TCP by several centimetres, which otherwise
-    makes a visually off-centre fruit look aligned. This is prompt context only: it
-    adds no movement, proves no retention and does not advance a stage by itself.
+    makes a visually off-centre fruit look aligned. This is prompt context only:
+    it adds no movement, proves no retention and does not advance a stage.
     """
+
+    source: str  # "object_point" | "bare_tcp"
+    hand_tcp: tuple[float, float, float]
+    object_point: tuple[float, float, float]
+    target: tuple[float, float, float]
+    delta: tuple[float, float, float]
+    horizontal_m: float
+
+    @property
+    def direction_tokens(self) -> tuple[str, ...]:
+        """World translation tokens that reduce the horizontal offset."""
+        tokens = []
+        if abs(self.delta[0]) > 1e-3:
+            tokens.append("MV_FWD" if self.delta[0] > 0 else "MV_BACK")
+        if abs(self.delta[1]) > 1e-3:
+            tokens.append("MV_LEFT" if self.delta[1] > 0 else "MV_RIGHT")
+        return tuple(tokens)
+
+    def render(self) -> str:
+        """Compact policy context: measurement, direction, and the two hard caveats."""
+        directions = "/".join(self.direction_tokens) or "already within one step"
+        if self.source == "object_point":
+            measured = (
+                "held_object_point_world_m=" + json.dumps(list(self.object_point))
+                + ", target_minus_object_world_m=" + json.dumps(list(self.delta))
+            )
+        else:
+            measured = (
+                "hand_tcp_world_m=" + json.dumps(list(self.hand_tcp))
+                + ", target_minus_hand_world_m=" + json.dumps(list(self.delta))
+            )
+        return (
+            "CALIBRATED CARRY OFFSET (meters): source=" + self.source + ", "
+            + measured + ", target_surface_world_m=" + json.dumps(list(self.target))
+            + f", horizontal_distance_m={self.horizontal_m:.4f}, reduce_with={directions}. "
+            "World tokens: +X MV_FWD, -X MV_BACK, +Y MV_LEFT, -Y MV_RIGHT. "
+            "Use the measured direction; do not hold merely because the fruit is not visible "
+            "in the front view. STILL cannot produce a new alignment measurement. "
+            "Do not complete MOVE while the wrist or front view shows the fruit clearly off the "
+            "tray centre; when horizontal_distance_m is no more than one fine step and the images "
+            "agree, complete MOVE. This offset does not prove retention or authorize release."
+        )
+
+
+def measure_carry_offset(measured, eef_pos, motion, eef_quat=None, fruit_offset_tcp=None):
+    """Return the measured carry offset, or ``None`` when it is not applicable."""
     if str(motion).upper() not in CARRY_STAGES:
-        return ""
+        return None
     target = (measured or {}).get("front_target") or {}
     point = target.get("world_point_m")
     if not target.get("valid") or not _finite_triple(point) or not _finite_triple(eef_pos):
-        return ""
+        return None
     world = np.array(point, dtype=float)
     hand = np.array(eef_pos, dtype=float)
     object_point = hand
@@ -200,53 +263,53 @@ def carry_offset_context(measured, eef_pos, motion, eef_quat=None, fruit_offset_
         object_point = hand + rotation.apply(np.asarray(fruit_offset_tcp, dtype=float))
         object_used = True
     delta = world - object_point
-    horizontal = float(np.hypot(delta[0], delta[1]))
-    if object_used:
-        head = (
-            "CALIBRATED CARRY OFFSET (meters): hand_tcp_world_m="
-            + json.dumps(hand.tolist())
-            + ", held_object_point_world_m="
-            + json.dumps(object_point.tolist())
-            + ", target_surface_world_m="
-            + json.dumps(world.tolist())
-            + ", target_minus_object_world_m="
-            + json.dumps(delta.tolist())
-            + f", horizontal_distance_m={horizontal:.4f}. "
-            "The held-object point is the fruit surface point the grasp skill grounded, "
-            "carried rigidly with the hand; it is a better horizontal proxy than the bare "
-            "TCP, because the hand mount offsets the fruit from the TCP by several "
-            "centimetres. "
-        )
-    else:
-        head = (
-            "CALIBRATED CARRY OFFSET (meters): hand_tcp_world_m="
-            + json.dumps(hand.tolist())
-            + ", target_surface_world_m="
-            + json.dumps(world.tolist())
-            + ", target_minus_hand_world_m="
-            + json.dumps(delta.tolist())
-            + f", horizontal_distance_m={horizontal:.4f}. "
-            "No grasped-object offset is available, so this uses the bare TCP; the fruit "
-            "may sit several centimetres from the TCP. Prefer the wrist view when it shows "
-            "the fruit clearly off the tray centre. "
-        )
-    return (
-        head
-        + "World tokens: +X MV_FWD, -X MV_BACK, +Y MV_LEFT, -Y MV_RIGHT. "
-        "The held object may be outside the front view while this offset is still valid; "
-        "the front view locates the target. In MOVE choose the horizontal token that reduces this "
-        "offset, and do not hold merely because the fruit is not visible in the front view. "
-        "Do not complete MOVE on the bare-TCP offset alone when the wrist or front view shows the "
-        "fruit clearly off the tray centre; the images and the measured offset must agree. "
-        "When the horizontal distance is no more than one fine step, stop lateral motion, "
-        "confirm retention in the wrist view, and complete MOVE. In PLACE use the same offset "
-        "before descending so the fruit stays over the interior; the vertical component is the "
-        "object point's height above the sampled surface and does not measure the fruit's lower "
-        "extent, so judge the placement height from the wrist view and the gripper height, not by "
-        "descending that distance. This offset is measured from the grasped object point (or the "
-        "TCP when unavailable) to a visible target surface point; it does not prove retention, "
-        "does not authorize release and does not replace the images."
+    return CarryOffset(
+        source="object_point" if object_used else "bare_tcp",
+        hand_tcp=tuple(hand.tolist()),
+        object_point=tuple(object_point.tolist()),
+        target=tuple(world.tolist()),
+        delta=tuple(delta.tolist()),
+        horizontal_m=float(np.hypot(delta[0], delta[1])),
     )
+
+
+def carry_offset_context(measured, eef_pos, motion, eef_quat=None, fruit_offset_tcp=None):
+    """Render the measured carry offset for the policy prompt."""
+    state = measure_carry_offset(
+        measured, eef_pos, motion, eef_quat=eef_quat, fruit_offset_tcp=fruit_offset_tcp
+    )
+    return "" if state is None else state.render()
+
+
+_PROMPT_POINT_FIELDS = (
+    "valid",
+    "reason",
+    "world_point_m",
+    "surface_spread_m",
+    "one_pixel_depth_error_m",
+    "valid_fraction",
+)
+
+
+def _compact_measurements(measured: dict) -> dict:
+    """Prompt-sized view of the stereo evidence.
+
+    Capture receipts, pixel coordinates and calibration digests stay in the
+    rollout record; the policy only needs validity, the world point, its spread
+    and the height-error estimate. Keeping them out of the prompt avoids
+    thousands of irrelevant characters per step.
+    """
+    compact = {}
+    for name in POINT_NAMES:
+        item = measured.get(name)
+        if isinstance(item, dict):
+            compact[name] = {
+                key: item[key] for key in _PROMPT_POINT_FIELDS if key in item
+            }
+    for key in ("target_minus_fingers_world_m", "height_uncertainty_estimate_m"):
+        if key in measured:
+            compact[key] = measured[key]
+    return compact
 
 
 def depth_context(
@@ -262,19 +325,15 @@ def depth_context(
         eef_quat=eef_quat, fruit_offset_tcp=fruit_offset_tcp,
     )
     return (
-        "CURRENT CALIBRATED STEREO SURFACE MEASUREMENTS (meters): " + json.dumps(measured) + "\n"
-        "Unavailable evidence: " + json.dumps(unavailable) + "\n"
-        "These points are visible surface samples, not the fruit center or a measured grasp success. "
-        "height_uncertainty_estimate_m models one pixel of disparity error; it is not total measurement accuracy. "
-        "target_minus_fingers_world_m is target contact surface minus finger-pad surface in a z-up world frame. "
-        "A negative Z means the selected finger pad is higher than the selected target band. "
-        "Use a small open-hand descent only when XY alignment and the full swept clearance are also visible. "
-        "Do not close while the finger pad is still clearly above the grasp band. "
-        "Wrist depth_m is optical camera distance, not world height; never use it as MV_DOWN distance. "
-        "Invalid/missing measurements are UNKNOWN, never zero distance. Occluded contact bands cannot be "
-        "measured by choosing a point on the fruit top. GRASP requires usable front contact-band and finger-pad "
-        "measurements in addition to visual CONTACT. Geometry never overrides an EMPTY/UNKNOWN grasp check "
-        "or proves that the object is HELD, and never authorizes a release."
+        "CURRENT CALIBRATED STEREO SURFACE MEASUREMENTS (meters): "
+        + json.dumps(_compact_measurements(measured), separators=(",", ":")) + "\n"
+        "Unavailable evidence: " + json.dumps(unavailable, separators=(",", ":")) + "\n"
+        "Visible surface samples, not the fruit center or a measured grasp success. "
+        "target_minus_fingers_world_m = target contact surface minus finger-pad surface; "
+        "negative Z means the pad is higher. Descend/close only with usable front contact-band "
+        "and finger-pad measurements plus visible XY alignment. Invalid/missing = UNKNOWN, "
+        "never zero. Wrist depth_m is optical distance, not world height. Geometry never "
+        "overrides the independent check or authorizes release."
         + ("\n" + carry if carry else "")
     )
 

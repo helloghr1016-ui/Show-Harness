@@ -355,6 +355,14 @@ def test_carry_offset_uses_the_grasped_object_point_when_available():
     # [0.04, 0.13] -> 0.136 m, versus the 0.20 m measured from the bare TCP.
     assert "horizontal_distance_m=0.1360" in text
     assert "target_minus_object_world_m" in text
+    # The grasp plugin returns a numpy array; it must be used, not silently
+    # discarded in favour of the bare TCP.
+    numpy_offset = depth_context(
+        record, "right", eef_pos=[0.40, -0.30, -0.30], eef_quat=[0.0, 0.0, 0.0, 1.0],
+        motion="PLACE", fruit_offset_tcp=np.array([0.0, 0.07, 0.0]),
+    )
+    assert "held_object_point_world_m" in numpy_offset
+    assert "horizontal_distance_m=0.1360" in numpy_offset
     # Without a usable orientation the measured TCP is used instead.
     fallback = depth_context(
         record, "right", eef_pos=[0.40, -0.30, -0.30], motion="PLACE",

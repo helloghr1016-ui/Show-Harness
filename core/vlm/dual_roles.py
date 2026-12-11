@@ -442,16 +442,34 @@ class DualControllerAgent:
                 and evidence_request.get("probe_lift_used_m", 0) + evidence_request.get("probe_step_m", 0)
                 <= evidence_request.get("max_probe_lift_m", 0) + 1e-9
             )
+            blocked_relief = bool(
+                evidence_request.get("last_move_blocked")
+                and evidence_request.get("blocked_relief")
+            )
             probe_instruction = (
                 f"PROBE_READY means partial retention evidence, not HELD. Choose {side.upper()}=MV_UP@BOTH "
                 f"and {side.upper()}_GRASP=UNKNOWN for one more bounded verification lift, "
                 "then reobserve. Do not finish GRASP, carry sideways, descend or release yet. "
                 if probe_allowed else
-                "UNKNOWN or PROBE_READY without an available probe budget means STILL; "
+                (
+                    "UNKNOWN with a blocked arm and a previewed reach relief: keep the "
+                    "grasp, do not release or carry, and use the execution feedback's "
+                    "guard-approved small adjustment before retrying the move; report "
+                    "UNKNOWN. Do not repeat STILL while an adjustment is available. "
+                    if blocked_relief else
+                    "UNKNOWN or PROBE_READY without an available probe budget means STILL; "
+                )
+            )
+            check_override = (
+                "This check restates the previous state after a blocked step with no "
+                "new measured motion. "
+                if check.get("carried") else
+                "This check overrides a previous HELD assumption. "
             )
             recovery_contexts[side] = recovery_contexts.get(side, "") + (
                 f"\nCURRENT INDEPENDENT BEFORE/AFTER CHECK: {check['state']}. {check['reason']} "
-                "This check overrides a previous HELD assumption. EMPTY means STILL@BOTH and report EMPTY "
+                + check_override +
+                "EMPTY means STILL@BOTH and report EMPTY "
                 "to reopen/reacquire the fruit at its actual location. "
                 + probe_instruction +
                 "do not keep moving an empty hand toward the tray or carry forward an earlier success claim."
@@ -486,11 +504,23 @@ class DualControllerAgent:
                 self.tokens_by_side, self.cot_mode, grasp_observations=self.visual_grasp_recovery
             )
         if any(getattr(p, "enabled", False) for p in self.rotation_plugins.values()):
-            rotation_context = []
-            for side in SIDES:
-                plugin = self.rotation_plugins.get(side)
-                guidance = plugin.render_prompt() if plugin is not None else ""
-                rotation_context.append(f"{side.upper()} ROTATION: {guidance or 'not available for this arm.'}")
+            guidance = {
+                side: (
+                    self.rotation_plugins[side].render_prompt()
+                    if side in self.rotation_plugins else ""
+                )
+                for side in SIDES
+            }
+            if guidance["left"] and guidance["left"] == guidance["right"]:
+                # Both arms share one world-axis vocabulary; repeating the same
+                # ~2k-character paragraph per arm only dilutes the prompt.
+                rotation_context = [f"ROTATION (both arms): {guidance['left']}"]
+            else:
+                rotation_context = [
+                    f"{side.upper()} ROTATION: "
+                    f"{guidance[side] or 'not available for this arm.'}"
+                    for side in SIDES
+                ]
             fields["output_contract"] = "\n".join(rotation_context) + "\n" + fields["output_contract"]
         prompt = "\n\n".join(
             part.strip()

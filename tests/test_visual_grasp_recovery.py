@@ -33,6 +33,7 @@ class SizedHand(_HandArm):
         self.stall_up = False
         self.unsettled_release = False
         self.block_xy = False
+        self.block_note = None
 
     def step(self, token, motion_frame=None, step_override_m=None):
         result = super().step(token, motion_frame=motion_frame)
@@ -64,7 +65,7 @@ class SizedHand(_HandArm):
                 or (self.block_xy and token not in ("MV_UP", "MV_DOWN"))
             )
             result.motion_blocked = blocked
-            result.note = "mock table/FK guard" if blocked else ""
+            result.note = (self.block_note or "mock table/FK guard") if blocked else ""
             result.kind = "move"
             result.intended_delta_m = delta
             if not blocked and not (self.stall_up and token == "MV_UP"):
@@ -683,3 +684,114 @@ def test_feature_requires_mode_b_and_accepts_valid_config():
     for mode in ("A", "single"):
         with pytest.raises(ValueError, match="mode B"):
             resolve_visual_grasp_config(cfg, mode=mode)
+
+
+RELIEF_NOTE = (
+    "motion blocked: right: IK position error 2.1 mm exceeds 2.0 mm; motion blocked. "
+    "No joint-limit clipping reported by this IK solve; cause unconfirmed.; "
+    "reach relief preview (not executed): the requested step is beyond the IK "
+    "tolerance from this pose; ROTATE_CCW 5 deg then the same MV_UP is reachable "
+    "(tightest margin 9.5 deg, r_joint_6). Every choice still passes the full "
+    "execution guard; setpoint re-synced to measured"
+)
+
+
+def _blocked_move(note):
+    pose = np.array([0.4, 0.2, 0.3, 0.0, 0.0, 0.0, 1.0])
+    return SimpleNamespace(
+        motion_blocked=True, note=note, pre_pose=pose.copy(), post_pose=pose.copy(),
+    )
+
+
+def _closed_recovery():
+    recovery = VisualGraspRecovery(VisualGraspConfig())
+    recovery.closed = True
+    recovery.close_completed = True
+    recovery.probed = True
+    recovery.ever_held = True
+    recovery.grasp_index = 0
+    recovery.check_state = "HELD"
+    recovery.check_reason = "earlier measured lift"
+    return recovery
+
+
+def _prepare_adjustment(recovery, token="ROTATE_CCW"):
+    return recovery.prepare(
+        token, "UNKNOWN", index=1, motion="LIFT",
+        hand_feedback={"gripper_command_name": "CLOSED", "hand_action_status": "completed"},
+        retention_check={"state": "UNKNOWN", "reason": "blocked step, no new evidence"},
+    )
+
+
+def test_blocked_move_with_previewed_relief_allows_one_guard_approved_adjustment():
+    recovery = _closed_recovery()
+    recovery.capture(
+        "MV_UP", _blocked_move(RELIEF_NOTE),
+        step=7, front=None, wrist=None, target="durian",
+    )
+    check = recovery.evidence_request("right", 8, "LIFT")
+    assert check["last_move_blocked"] is True
+    assert check["blocked_relief"] is True
+    action = _prepare_adjustment(recovery)
+    assert action.token == "ROTATE_CCW"
+    assert "Blocked-motion relief" in action.note
+
+
+def test_blocked_move_without_a_previewed_relief_stays_held():
+    recovery = _closed_recovery()
+    recovery.capture(
+        "MV_UP",
+        _blocked_move("motion blocked: right: IK position error 2.1 mm exceeds 2.0 mm"),
+        step=7, front=None, wrist=None, target="durian",
+    )
+    check = recovery.evidence_request("right", 8, "LIFT")
+    assert check["last_move_blocked"] is True
+    assert check["blocked_relief"] is False
+    assert _prepare_adjustment(recovery).token == "STILL"
+
+
+def test_blocked_move_relief_never_lowers_a_possibly_held_object():
+    recovery = _closed_recovery()
+    recovery.capture(
+        "MV_UP", _blocked_move(RELIEF_NOTE),
+        step=7, front=None, wrist=None, target="durian",
+    )
+    assert _prepare_adjustment(recovery, "MV_DOWN").token == "STILL"
+
+
+def test_completed_release_clears_the_measured_fruit_offset():
+    runner, _, _ = runner_for(
+        [reply("GRASP", "CONTACT"), reply("MV_UP", "CONTACT"), reply("RELEASE", "HELD")],
+        reviews={1: "CONTACT", 2: "HELD"},
+    )
+    plugin = SimpleNamespace(clear_fruit_offset=Mock())
+    runner.adaptive_grasp_plugin = plugin
+    runner.run()
+    plugin.clear_fruit_offset.assert_called_once_with("right")
+
+
+def test_prompt_offers_the_relief_instead_of_forcing_still():
+    script = [
+        ("GRASP", "CONTACT"),
+        ("MV_UP", "CONTACT"),
+        ("MV_UP", "HELD"),
+        ("MV_RIGHT", "UNKNOWN"),
+    ]
+    runner, client, logger = runner_for([reply(token, state) for token, state in script])
+    controller = runner.arms["right"].controller
+
+    def review(client_arg, check, front, wrist, **kwargs):
+        if check["step"] == 2:
+            controller.block_up = True
+            controller.block_note = RELIEF_NOTE
+        return {
+            "state": {1: "CONTACT", 2: "HELD", 3: "UNKNOWN"}[check["step"]],
+            "reason": "scripted independent evidence",
+            "retry_adjustment": "UNKNOWN",
+        }
+
+    runner.agent.grasp_verifier = review
+    runner.run()
+    assert "guard-approved small adjustment" in client.prompts[3]
+    assert "UNKNOWN or PROBE_READY without an available probe budget means STILL" not in client.prompts[3]
+    assert logger.records[3]["right"]["act"] == "MV_RIGHT"

@@ -12,10 +12,29 @@ from typing import Any
 
 import numpy as np
 
+from core.action_units import MOVE_ATOMS, ROTATE_ATOMS, TILT_ATOMS
 from core.view_guidance import resolve_view_guidance
 from plugins.recovery.plugin import RecoveryDecision
 
 GRASP_OBSERVATIONS = ("UNKNOWN", "EMPTY", "CONTACT", "HELD")
+
+# Directions a blocked-motion relief may use to change the configuration. Never
+# MV_DOWN: lowering a possibly-held object outside its destination is the one
+# adjustment the reach note forbids. RELEASE/DONE are refused earlier.
+RELIEF_TOKENS = tuple(
+    token for token in MOVE_ATOMS + ROTATE_ATOMS + TILT_ATOMS if token != "MV_DOWN"
+)
+
+
+def relief_previewed(note: str) -> bool:
+    """True when the controller previewed a concrete adjustment for a blocked step.
+
+    ``_limit_relief_note`` emits ``... relief preview (not executed): ...`` only after
+    it verified that the adjustment makes the blocked step reachable. The
+    no-adjustment messages say "found no ..." and must not authorize motion.
+    """
+    text = str(note or "")
+    return "relief preview" in text and "not executed" in text
 
 
 @dataclass(frozen=True)
@@ -113,6 +132,12 @@ class VisualGraspRecovery:
         self.actual_delta_m: list | None = None
         self.actual_rotation_rad = 0.0
         self.target = "target object"
+        # The last attempted move was stopped by the execution guard, so there is no
+        # measured before/after motion. The independent check must not read that as a
+        # failed retention check. A previewed relief lets one guard-approved
+        # adjustment through while retention is otherwise unverified.
+        self.last_move_blocked = False
+        self.last_blocked_relief = False
 
     def evidence_request(self, side: str, step: int, motion: str) -> dict | None:
         if not self.closed:
@@ -126,6 +151,10 @@ class VisualGraspRecovery:
             "before_move": self.before_move,
             "actual_delta_m": self.actual_delta_m,
             "actual_rotation_rad": self.actual_rotation_rad,
+            "last_move_blocked": self.last_move_blocked,
+            "blocked_relief": self.last_blocked_relief,
+            "previous_state": self.check_state,
+            "previous_reason": self.check_reason,
             "probed": self.probed,
             "ever_held": self.ever_held,
             "probe_step_m": self.settings.probe_lift_m,
@@ -153,10 +182,12 @@ class VisualGraspRecovery:
             self.actual_delta_m = None
             self.actual_rotation_rad = 0.0
             self.target = target
+            self.last_move_blocked = self.last_blocked_relief = False
         elif token == "RELEASE" and not self.closed:
             self.before_close = self.before_move = None
             self.actual_delta_m = None
             self.actual_rotation_rad = 0.0
+            self.last_move_blocked = self.last_blocked_relief = False
         elif self.closed and result is not None:
             # An attempted move supersedes the preceding move even if it stalled.
             # Do not reuse an older successful lift to authorize another probe.
@@ -165,6 +196,11 @@ class VisualGraspRecovery:
                 self.actual_delta_m = None
                 self.actual_rotation_rad = 0.0
                 self.verified = False
+                self.last_move_blocked = bool(getattr(result, "motion_blocked", False))
+                self.last_blocked_relief = (
+                    self.last_move_blocked
+                    and relief_previewed(getattr(result, "note", ""))
+                )
             before, after = getattr(result, "pre_pose", None), getattr(result, "post_pose", None)
             if before is not None and after is not None:
                 before, after = np.asarray(before), np.asarray(after)
@@ -183,38 +219,28 @@ class VisualGraspRecovery:
                         self.verified = False  # the next scene must earn a new verification
 
     def context(self) -> str:
-        return (
-            f"Visual grasp recovery: retries {self.retries}/{self.settings.max_retries}; "
-            f"approach descent budget remaining {max(0, self.settings.max_descent_m - self.descent_commanded_m) * 1000:.1f} mm; "
-            f"approach step {self.settings.approach_step_m * 1000:g} mm; "
-            f"verification lift {self.settings.probe_lift_m * 1000:g} mm; "
-            f"probe attempts {self.probe_steps}/{self.settings.max_probe_steps}, "
-            f"lift budget used {self.probe_lift_used_m * 1000:.1f}/{self.settings.max_probe_lift_m * 1000:g} mm; "
-            f"close attempted={self.closed}, close completed={self.close_completed}, verification lift observed={self.probed}, "
-            f"last independent check={self.check_state}; a new scene must revalidate retention. {self.note} "
-            + (
-                f"Suggested retry correction: {self.retry_adjustment}; this is not a measured cause. "
-                f"Before reclose, require measured TCP Z <= {self.retry_below_z:.4f} m, below the failed close, "
-                "OR a measured XY correction. Reassess the fresh images to choose; never descend just because "
-                "the earlier checker suggested LOWER. "
-                if self.needs_correction and self.retry_below_z is not None
-                else ""
+        """Compact state line; deterministic policy is enforced in :meth:`prepare`."""
+        correction = ""
+        if self.needs_correction and self.retry_below_z is not None:
+            correction = (
+                f" Retry correction: require measured TCP Z <= {self.retry_below_z:.4f} m, "
+                "below the failed close, or a measured XY correction before reclose; reassess "
+                "fresh images, never descend just because the earlier checker suggested LOWER."
             )
-            + "If a completed close missed and the object is visibly separate/supported, report EMPTY; "
-            "the runner will reopen and return to GRASP. UNKNOWN alone never triggers release. "
-            "After reopening, use the front for XY alignment and both views for height/clearance, "
-            "then correct XY for a sideways miss or MV_DOWN for a high miss, one small step while open, "
-            "reobserving before the next step. An empty hand is not a held-object reference: return toward "
-            "the fruit at its actual position, not toward the tray. "
-            "Do not close merely because silhouettes overlap or the object is centered in XY. "
-            "CONTACT requires visible finger enclosure at the object's grasp height. "
-            "After each verification lift, report HELD only if the object visibly rose off support with the hand. "
-            "During GRASP, an independent PROBE_READY check means enclosure and following are visible, "
-            "only support separation is unclear, and the next upward step has visible clearance. "
-            "Within the remaining probe budget, choose MV_UP@BOTH with grasp observation UNKNOWN "
-            "to make another small verification lift, then reobserve. PROBE_READY never permits DONE, "
-            "carrying, descending or opening. Generic UNKNOWN never permits an extra probe; "
-            "report EMPTY if it visibly stayed on its support and the hand is empty, otherwise UNKNOWN."
+        return (
+            f"VISUAL GRASP: retries {self.retries}/{self.settings.max_retries}; "
+            f"probe {self.probe_steps}/{self.settings.max_probe_steps} "
+            f"(lift {self.probe_lift_used_m * 1000:.1f}/{self.settings.max_probe_lift_m * 1000:g} mm); "
+            f"approach step {self.settings.approach_step_m * 1000:g} mm, "
+            f"descent {max(0, self.settings.max_descent_m - self.descent_commanded_m) * 1000:.1f} mm left; "
+            f"close attempted={self.closed}, completed={self.close_completed}, "
+            f"probe observed={self.probed}; previous check={self.check_state}. "
+            "EMPTY -> reopen and return to GRASP. UNKNOWN without a probe -> keep STILL; do not "
+            "carry, descend or release. PROBE_READY with budget -> one MV_UP@BOTH verification "
+            "lift, then reobserve. A completed close or pseudo width proves nothing; a new scene "
+            "must revalidate retention."
+            + (f" Note: {self.note}" if self.note else "")
+            + correction
         )
 
     def _probe_budget_available(self) -> bool:
@@ -333,6 +359,21 @@ class VisualGraspRecovery:
                     f"Verification lift {self.probe_steps + 1}/{self.settings.max_probe_steps}; reobserve before continuing.",
                     verification_lift=True,
                 )
+            if (
+                token in RELIEF_TOKENS
+                and self.last_move_blocked
+                and self.last_blocked_relief
+            ):
+                # The guard stopped the last step and the controller previewed a
+                # concrete adjustment that makes the same move reachable. Let that
+                # one small adjustment through: it keeps the grasp, changes the
+                # configuration, and every setpoint still passes the full guard.
+                self.note = (
+                    "Blocked-motion relief: keep the grasp, make one small "
+                    "guard-approved adjustment, then reobserve before retrying. "
+                    "Do not release, descend or carry on yet."
+                )
+                return GraspAction(token, note=self.note)
             if token != "STILL":
                 return GraspAction(
                     "STILL",

@@ -154,6 +154,37 @@ def verify_grasp(client: Any, check: dict, front, wrist, *, debug: bool = False)
             result["state"] = "SUPPORTED"
         elif relation == "ENCLOSED" and not check.get("probed"):
             result["state"] = "CONTACT"
+        if result["state"] == "UNKNOWN" and check.get("last_move_blocked") and not moved:
+            # The execution guard stopped the last command, so there was no measured
+            # arm motion to compare. Absence of a new before/after sample is not
+            # evidence that the object was lost: carry the previous check unless this
+            # scene contradicts it. A blocked step cannot carry the hand somewhere
+            # while leaving the object behind, so the prior check still describes it.
+            reason = str(value.get("reason") or "")
+            if (
+                relation == "ENCLOSED"
+                and support == "AIRBORNE"
+                and value["upward_clearance"] == "CLEAR"
+            ):
+                result["state"] = "HELD"
+                result["carried"] = True
+                result["reason"] = (
+                    "Last arm move was blocked with no measured motion; the object is "
+                    "still visibly enclosed and off its support. " + reason
+                ).strip()
+            else:
+                previous = str(check.get("previous_state") or "UNKNOWN")
+                contradictory = relation == "SEPARATE" or support == "SUPPORTED"
+                if not contradictory and previous in (
+                    "HELD", "SUPPORTED", "PROBE_READY", "CONTACT"
+                ):
+                    result["state"] = previous
+                    result["carried"] = True
+                    result["reason"] = (
+                        "Last arm move was blocked with no measured motion; no "
+                        f"contradictory evidence. Previous check {previous} stands. "
+                        + reason
+                    ).strip()
     except RuntimeError as exc:
         result["reason"] = f"Independent grasp check failed: {exc}"
     return result
