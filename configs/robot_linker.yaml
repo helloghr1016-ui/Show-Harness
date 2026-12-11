@@ -77,7 +77,10 @@ hand:
 
 # ----- Plugin settings ---------------------------------------------------------
 fine_step_m: 0.02
-up_step_m: 0.04
+# 20 mm lifts keep every MV_UP inside one damped-IK step even near the reach
+# boundary. A 40 mm lift hit the 2 mm preflight residual just above the workspace
+# edge and blocked the whole batch (rollout 1210/14-16-13 step 7).
+up_step_m: 0.02
 mem_text_len: 3
 affordance_verify_rounds: 1
 video_ref_frames: 8

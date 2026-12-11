@@ -131,6 +131,25 @@ class LinkerMotionGuardTests(unittest.TestCase):
         self.assertTrue(rig._command_pause.is_set())
         rig._command_pause.clear()
 
+    def test_sdk_handover_waits_for_recovery_readiness(self):
+        rig = _rig()
+        client = SimpleNamespace(
+            safety_ready=True, control_ready=False, fault=False, detail="recovering"
+        )
+        rig.robot.recovery_clients = {"right": client}
+        with self.assertRaisesRegex(RuntimeError, "did not become ready"):
+            rig.wait_recovery_ready(("right",), timeout_s=0.01)
+        client.control_ready = True
+        rig.wait_recovery_ready(("right",), timeout_s=0.01)
+        client.fault = True
+        client.detail = "RCI fault latched"
+        with self.assertRaisesRegex(RuntimeError, "reports a fault"):
+            rig.wait_recovery_ready(("right",), timeout_s=0.01)
+
+    def test_recovery_readiness_wait_is_noop_without_recovery_clients(self):
+        rig = _rig()
+        rig.wait_recovery_ready(("right",), timeout_s=0.01)
+
     def test_unreachable_approximation_holds_both_arms_and_stops_hands(self):
         rig = _rig()
         finished = list(rig._active.values())
@@ -246,6 +265,15 @@ class LinkerMotionGuardTests(unittest.TestCase):
         self.assertGreater(len(rig._ik["left"].calls), 1)
         self.assertIsNone(rig.motion_block_reason)
 
+    def test_preview_refines_like_streaming_instead_of_rejecting_a_reachable_step(self):
+        """The preflight must not be stricter than the setpoints it authorizes."""
+        rig = _rig()
+        rig._ik["left"].gain = 0.5
+        with rig.motion_batch():
+            self.assertTrue(rig.preview_ee_target("left", _pose(0.12)))
+        self.assertGreater(len(rig._ik["left"].calls), 1)
+        self.assertIsNone(rig.motion_block_reason)
+
     def test_preview_uses_measured_seed_and_does_not_write_candidate(self):
         rig = _rig()
         rig._arm_target["left"][0] = 0.15
@@ -325,9 +353,29 @@ class LinkerMotionGuardTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing or stale feedback"):
             with rig.motion_batch():
                 rig.abort_motion("blocked", side="right")
+        self.assertTrue(rig._fault.startswith("right: blocked"), rig._fault)
         self.assertIn("motion hold failed", rig._fault)
+        self.assertIn("left arm", rig._fault)
         with self.assertRaisesRegex(RuntimeError, "rig faulted"):
             rig.set_ee_target("right", _pose(0.08))
+
+    def test_hold_failure_does_not_mask_primary_motion_fault(self):
+        rig = _rig()
+        rig.robot.arms["left"].state.age_s = 100.0
+        original = RuntimeError("right SDK arm move failed; fault latched")
+        with self.assertRaises(RuntimeError) as raised:
+            with rig.motion_batch():
+                raise original
+        self.assertIs(raised.exception, original)
+        self.assertTrue(
+            rig._fault.startswith(
+                "motion execution failed (RuntimeError: right SDK arm move failed; fault latched)"
+            ),
+            rig._fault,
+        )
+        self.assertIn("motion hold failed", rig._fault)
+        self.assertIn("left arm", rig._fault)
+        self.assertIn("left arm", rig.motion_diagnostics()["hold_failure"])
 
     def test_invalid_measured_joints_fault_without_publishing_invalid_hold(self):
         for kind, invalid_q in (
@@ -345,6 +393,7 @@ class LinkerMotionGuardTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "joint feedback"):
                     with rig.motion_batch():
                         rig.abort_motion("blocked", side="right")
+                self.assertTrue(rig._fault.startswith("right: blocked"), rig._fault)
                 self.assertIn("motion hold failed", rig._fault)
                 for side in rig.sides:
                     np.testing.assert_array_equal(rig.arm_target(side), old_arms[side])

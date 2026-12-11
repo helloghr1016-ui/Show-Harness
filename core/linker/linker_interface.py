@@ -205,6 +205,10 @@ class LinkerRig:
         self._pose_entries: dict[str, dict[str, Any]] = {}
         self._transient_pose_entries: dict[tuple[str, str], Any] = {}
         self._fault: Optional[str] = None
+        # Secondary evidence when a measured hold cannot be established. The
+        # primary fault stays first: a peer's stale feedback must not replace
+        # the arm/driver error that actually stopped the batch.
+        self._hold_failure: Optional[str] = None
         self._motion_batch_depth = 0
         self._motion_block_reason: Optional[str] = None
         self._stale_since: Optional[float] = None
@@ -228,7 +232,7 @@ class LinkerRig:
         self._t_base_world: dict[str, np.ndarray] = {}
 
     # -- lifecycle -----------------------------------------------------------
-    def connect(self, *, read_only: bool = False) -> "LinkerRig":
+    def connect(self, *, read_only: bool = False, connect_cameras: bool = True) -> "LinkerRig":
         if not read_only:
             validate_hand_table_calibrations({
                 side: entry for side, entry in (self.config.hand_floor or {}).items()
@@ -251,6 +255,15 @@ class LinkerRig:
                         or connection_config.hand_for(side).type != "ros2_control_forward"):
                     raise ValueError("read-only feedback requires ROS trajectory arms and ROS hands")
             connection_config.cameras = {}
+        elif not connect_cameras:
+            # Policy images come from the calibrated stereo source; keeping the
+            # preset compressed cameras would run three 30 Hz full-resolution
+            # decode/resize/encode threads that nothing reads in a headless run.
+            connection_config.cameras = {}
+            self._log(
+                "[linker] preset cameras disabled: calibrated depth supplies the "
+                "policy images"
+            )
         self._read_only = read_only
         self.robot = LinkerArmHandRobot(connection_config)
         self._log(f"[linker] connecting {'MOCK ' if cfg.mock else ''}robot from {Path(cfg.preset_path).name}")
@@ -926,6 +939,54 @@ class LinkerRig:
                 )
             time.sleep(0.02)
 
+    def wait_recovery_ready(
+        self, sides: Optional[tuple[str, ...]] = None, *, timeout_s: Optional[float] = None
+    ) -> None:
+        """Wait until each arm recovery client reports fresh, ready control.
+
+        An SDK handover power-cycles the arm and restarts ServoJ. The JTC
+        ``joint_states`` can look fresh before the recovery safety profile and
+        state are ready; resuming the command stream in that window makes
+        ``validate_target`` raise ``SafetyUnavailableError`` and the command
+        loop latch a permanent rig fault. The command loop keeps polling
+        recovery while the stream is paused, so wait here before the caller
+        clears ``command_pause``.
+        """
+        clients = getattr(self.robot, "recovery_clients", {})
+        sides = self.config.active_sides if sides is None else tuple(sides)
+        pending = [clients[side] for side in sides if side in clients]
+        if not pending:
+            return
+        timeout = self.config.recovery_timeout_s if timeout_s is None else float(timeout_s)
+        deadline = time.monotonic() + max(0.0, timeout)
+        while True:
+            faulted = [
+                getattr(client, "detail", "")
+                for client in pending
+                if getattr(client, "fault", False)
+            ]
+            if faulted:
+                raise RuntimeError(
+                    "arm recovery interface reports a fault: " + "; ".join(faulted)
+                )
+            if all(
+                getattr(client, "safety_ready", False)
+                and getattr(client, "control_ready", False)
+                for client in pending
+            ):
+                return
+            if time.monotonic() >= deadline:
+                detail = "; ".join(
+                    f"{getattr(client, 'detail', '')} "
+                    f"(safety_ready={getattr(client, 'safety_ready', False)}, "
+                    f"control_ready={getattr(client, 'control_ready', False)})"
+                    for client in pending
+                )
+                raise RuntimeError(
+                    f"arm recovery interface did not become ready in {timeout:.1f}s: {detail}"
+                )
+            time.sleep(0.02)
+
     def arm_target(self, side: str) -> np.ndarray:
         with self._lock:
             return self._arm_target[side].copy()
@@ -993,6 +1054,7 @@ class LinkerRig:
         with self._lock:
             return deepcopy({
                 "fault": self._fault,
+                "hold_failure": self._hold_failure,
                 "motion_block_reason": self._motion_block_reason,
                 "last_validation": getattr(self.robot, "last_validation", None),
                 "validation_history": list(getattr(self.robot, "validation_history", ()))[-32:],
@@ -1066,7 +1128,11 @@ class LinkerRig:
                 ) from exc
             # Feedback can be stale for a moment after the SDK handover; sync the
             # stream target to where the arm actually ended before resuming.
+            # The recovery safety profile/state can lag the JTC feedback: wait for
+            # it before clearing command_pause, or the first validation after the
+            # handover raises SafetyUnavailableError and faults the rig.
             self.wait_feedback_ready((side,))
+            self.wait_recovery_ready((side,))
             self.set_arm_joints(side, self.arm_q(side))
 
     @contextmanager
@@ -1081,6 +1147,7 @@ class LinkerRig:
             self._check_fault()
             if self._motion_batch_depth == 0:
                 self._motion_block_reason = None
+                self._hold_failure = None
             self._motion_batch_depth += 1
         try:
             yield
@@ -1106,7 +1173,8 @@ class LinkerRig:
         with self._lock:
             if self._motion_block_reason is not None:
                 return
-            self._motion_block_reason = f"{side}: {reason}" if side else reason
+            primary = f"{side}: {reason}" if side else reason
+            self._motion_block_reason = primary
             try:
                 for active_side, finished in self._active.items():
                     self._active[active_side] = None
@@ -1120,8 +1188,11 @@ class LinkerRig:
                 self._arm_target.update(arm_targets)
                 self._hand_target.update(hand_targets)
             except Exception as exc:
+                self._hold_failure = f"{type(exc).__name__}: {exc}"
                 if self._fault is None:
-                    self._fault = f"motion hold failed ({type(exc).__name__}: {exc})"
+                    # Keep the arm/driver error that stopped the batch in front.
+                    # A peer's stale feedback is secondary evidence, not the cause.
+                    self._fault = f"{primary}; motion hold failed ({self._hold_failure})"
                 raise
 
     def _solve_ee_target(
@@ -1234,12 +1305,16 @@ class LinkerRig:
         """Check an entire Cartesian step from measured joints without commanding it.
 
         A rejected preview holds the current batch exactly like a rejected substep.
+        Refine exactly like :meth:`set_ee_target`: the preflight and the streamed
+        setpoints must agree. A single DLS step can stop a millimetre or two short at
+        a stretched configuration, and rejecting the whole step for that residual
+        blocks a target the streamer would have reached.
         """
         with self._lock:
             self._check_fault()
             if self._motion_block_reason is not None:
                 return False
-            return self._solve_ee_target(side, pose7, self.arm_q(side)) is not None
+            return self._solve_ee_target(side, pose7, self.arm_q(side), refine=True) is not None
 
     def preview_ee_path(self, side: str, poses: list[np.ndarray]) -> bool:
         """Check successive IK seeds for a complete path without changing arm targets."""
